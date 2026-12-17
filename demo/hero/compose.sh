@@ -34,4 +34,4 @@ scene_dissolve() { take dissolve 15; }
 scene_zoom() { take zoom 15; }
 scene_wipe() { take wipe 15; }
 scene_pullback() { take pullback 15; }
-scene_final() { take final 14; }
+scene_final() { take final 16; }

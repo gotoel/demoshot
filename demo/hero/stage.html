@@ -146,6 +146,7 @@ const modes = {
       await new Promise(r => { const t = () => (v.ended || v.currentTime >= MARKS.at(-1).t + 1) ? r() : requestAnimationFrame(t); t(); });
       const cb = $('#clipbox'), slot = $('#slot').getBoundingClientRect(), s = slot.width / 1280;
       const from = getComputedStyle(cb).transform;
+      v.loop = true; // the notch keeps going on the page
       cb.getAnimations().forEach(a => a.cancel());
       cb.style.opacity = 1; cb.style.transform = from;
       anim(code, [{ opacity: 1, transform: 'translateY(-50%)' }, { opacity: 0, transform: 'translate(-40px, -50%)' }], 500);
@@ -156,7 +157,7 @@ const modes = {
         1300, 'cubic-bezier(.6,0,.2,1)');
       await wait(400);
       anim(document.body, [{ transform: 'none' }, { transform: 'translateY(-60px)' }], 1200, 'cubic-bezier(.4,0,.2,1)');
-      await wait(2600);
+      await wait(4200);
     });
   },
 
