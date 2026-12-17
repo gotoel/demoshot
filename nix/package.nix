@@ -61,8 +61,8 @@ stdenvNoCC.mkDerivation {
         lib.concatMapStringsSep " " (f: "${f}/share/fonts") ([ inter dejavu_fonts ] ++ fontPackages)
       }" \
       --set-default DEMOSHOT_FONTCONF ${fontconfig.out}/etc/fonts/conf.d \
-      --set-default XCURSOR_PATH ${vanilla-dmz}/share/icons \
-      --set-default XCURSOR_THEME Vanilla-DMZ \
+      --set XCURSOR_PATH ${vanilla-dmz}/share/icons \
+      --set XCURSOR_THEME Vanilla-DMZ \
       --suffix XDG_DATA_DIRS : ${adwaita-icon-theme}/share:${hicolor-icon-theme}/share \
       --prefix PATH : ${
         lib.makeBinPath (

@@ -22,9 +22,10 @@ mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
 # GTK and Qt apps: dark, the bundled font, drawn on the CPU (no GPU here, and the cheapest path).
 for v in 3.0 4.0; do
   mkdir -p "$XDG_CONFIG_HOME/gtk-$v"
-  printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-font-name=Inter 10\ngtk-icon-theme-name=Adwaita\n' \
-    >"$XDG_CONFIG_HOME/gtk-$v/settings.ini"
+  printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-font-name=Inter 10\ngtk-icon-theme-name=Adwaita\ngtk-cursor-theme-name=%s\ngtk-cursor-theme-size=%s\n' \
+    "${XCURSOR_THEME:-default}" "${cursor_size:-32}" >"$XDG_CONFIG_HOME/gtk-$v/settings.ini"
 done
+export XCURSOR_SIZE=${cursor_size:-32}
 export GSK_RENDERER=cairo ADW_DEBUG_COLOR_SCHEME=prefer-dark GTK_USE_PORTAL=0 QT_QPA_PLATFORM=wayland
 # App settings (GSettings) in a plain file in the fresh home; set them with `gset`.
 export GSETTINGS_BACKEND=keyfile
@@ -266,8 +267,8 @@ record() {
 # zoom --rect X Y W H [SECONDS]    ...on a part of the screen, with some room around it
 # zoom X Y [FACTOR] [SECONDS]      ...on the screen point X Y, FACTOR times closer (default 2)
 # zoom out [SECONDS]               ...and back to the whole picture
-# The camera eases in and out over SECONDS (default 1.2) and closes in on its target in a
-# straight line, like a lens; zoom waits for it. Recordings are scale times the screen's pixels:
+# The camera moves like a spring with no bounce over SECONDS (default 1.4): a smooth start and a
+# long, gentle settle. It closes in on its target in a straight line, like a lens; zoom waits for it. Recordings are scale times the screen's pixels:
 # with the width setting at the recorded size, a close-up up to that factor stays sharp.
 zoom() {
   [[ -n ${REC_CLIP:-} && -f $REC_CLIP.meta.part ]] || { log "zoom: not recording"; return 1; }
@@ -278,14 +279,14 @@ zoom() {
     awk -v a="$gw" -v b="$gh" -v w="$1" -v h="$2" 'BEGIN { z = a / (w * 1.3); if (b / (h * 1.3) < z) z = b / (h * 1.3); printf "%.3f", (z < 1 ? 1 : z > 4 ? 4 : z) }'
   }
   if [[ $1 == out ]]; then
-    f=1 cx=$((gx + gw / 2)) cy=$((gy + gh / 2)) d=${2:-1.2}
+    f=1 cx=$((gx + gw / 2)) cy=$((gy + gh / 2)) d=${2:-1.4}
   elif [[ $1 == --rect ]]; then
-    f=$(_fit "$4" "$5") cx=$(($2 + $4 / 2)) cy=$(($3 + $5 / 2)) d=${6:-1.2}
+    f=$(_fit "$4" "$5") cx=$(($2 + $4 / 2)) cy=$(($3 + $5 / 2)) d=${6:-1.4}
   elif [[ $1 =~ ^[0-9]+$ ]]; then
-    f=${3:-2} cx=$1 cy=$2 d=${4:-1.2}
+    f=${3:-2} cx=$1 cy=$2 d=${4:-1.4}
   else
     read -r x y w h < <(window_rect "$1") || { log "zoom: no window $1"; return 1; }
-    f=$(_fit "$w" "$h") cx=$((x + w / 2)) cy=$((y + h / 2)) d=${2:-1.2}
+    f=$(_fit "$w" "$h") cx=$((x + w / 2)) cy=$((y + h / 2)) d=${2:-1.4}
   fi
   # When, how long, how close, and the centre as a share of the picture.
   awk -v n="$(date +%s%N)" -v s="$REC_START" -v d="$d" -v f="$f" -v x="$cx" -v y="$cy" -v gx="$gx" -v gy="$gy" -v gw="$gw" -v gh="$gh" \
@@ -359,38 +360,31 @@ _vnc() { vncdo -s "127.0.0.1::$(_vnc_port)" "$@"; }
 _pos() { cat "$WORK/state/pointer" 2>/dev/null || echo "$((SCREEN_W / 2)) $((SCREEN_H / 2))"; }
 # move X Y: puts the pointer at X Y (logical pixels).
 move() { _vnc move $(($1 * ${scale:-2})) $(($2 * ${scale:-2})) && echo "$1 $2" >"$WORK/state/pointer"; }
-_path() { # vncdo moves from the pointer to X Y over SECONDS, the way a hand moves a mouse
+_path() { # vncdo moves from the pointer to X Y over SECONDS, like a product demo
   local x0 y0
   read -r x0 y0 < <(_pos)
   awk -v t="${3:-}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" '
   function mv(x, y) { printf "move %d %d pause 0.016 ", x * s, y * s }
   BEGIN {
     dx = c - a; dy = d - b; L = sqrt(dx * dx + dy * dy)
-    if (L < 4) { mv(c, d); exit }
-    if (t == "") { t = .55 + L / 900; if (t > 1.3) t = 1.3 } # longer moves take longer, as by hand
-    srand(a * 7 + b * 13 + c * 17 + d * 19) # the same motion on every run
-    ux = dx / L; uy = dy / L
-    # A slight arc to one side, its bend early in the move.
-    bend = (rand() < .5 ? -1 : 1) * L * (.06 + .06 * rand())
-    cx = a + dx * .4 - uy * bend; cy = b + dy * .4 + ux * bend
-    # Past the target by a few pixels, then back.
-    o = (L < 60 ? L * .03 : 2 + 2 * rand()); ex = c + ux * o; ey = d + uy * o
-    n = int(t * .85 * 60); if (n < 3) n = 3
+    if (L < 2) { mv(c, d); exit }
+    if (t == "") { t = .5 + L / 1000; if (t > 1.2) t = 1.2 } # longer moves take longer
+    # A soft arc, the same on every run.
+    srand(a * 7 + b * 13 + c * 17 + d * 19)
+    bend = (rand() < .5 ? -1 : 1) * L * .05
+    cx = a + dx * .5 - dy / L * bend; cy = b + dy * .5 + dx / L * bend
+    # A spring with no bounce: it picks up speed smoothly, then glides to rest on the target.
+    k = 6; norm = 1 - (1 + k) * exp(-k)
+    n = int(t * 60); if (n < 3) n = 3
     for (i = 1; i <= n; i++) {
-      u = i / n
-      e = .5 * (1 - (1 - u) ^ 3) + .5 * u * u * u * (u * (6 * u - 15) + 10) # gentle start, long slow end
-      j = (1 - e) * .8                 # a small tremor that dies down near the target
-      x = (1 - e) ^ 2 * a + 2 * (1 - e) * e * cx + e * e * ex + (rand() - .5) * j
-      y = (1 - e) ^ 2 * b + 2 * (1 - e) * e * cy + e * e * ey + (rand() - .5) * j
-      mv(x, y)
+      u = i / n; e = (1 - (1 + k * u) * exp(-k * u)) / norm
+      mv((1 - e) ^ 2 * a + 2 * (1 - e) * e * cx + e * e * c, (1 - e) ^ 2 * b + 2 * (1 - e) * e * cy + e * e * d)
     }
-    m = int(t * .2 * 60) + 6
-    for (i = 1; i <= m; i++) { u = i / m; e = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ^ 2 / 2; mv(ex + (c - ex) * e, ey + (d - ey) * e) }
-    printf "pause 0.12 " # a beat before whatever comes next, as a person would
+    printf "pause 0.15 " # a beat on the target before a click
   }'
 }
-# glide X Y [SECONDS]: moves the pointer there like a hand would: a slight arc, easing in and
-# slowing down, a few pixels past and back. Takes longer for longer moves unless SECONDS is
+# glide X Y [SECONDS]: moves the pointer there the way product demos do: a soft arc, picking up
+# speed smoothly and settling exactly on the target. Longer moves take longer unless SECONDS is
 # given. The same on every run.
 glide() {
   # shellcheck disable=SC2046
@@ -440,6 +434,10 @@ key() { local a=() k; for k in "$@"; do a+=(key "$k" pause 0.05); done; _vnc "${
 source "$file"
 # sway hides an idle pointer only once it has moved: move it out of the way.
 ((cursor)) || swaymsg "seat seat0 cursor set $((SCREEN_W - 1)) $((SCREEN_H - 1))" >/dev/null
+# The pointer's look for apps that ask GSettings (GTK on Wayland) rather than the environment.
+gset org.gnome.desktop.interface cursor-theme "'${XCURSOR_THEME:-default}'"
+gset org.gnome.desktop.interface cursor-size "${cursor_size:-32}"
+export XCURSOR_SIZE=${cursor_size:-32}
 python3 -I "$DEMOSHOT_LIB/backdrop.py" covers "$WORK/covers" >/dev/null 2>&1 &
 covers_pid=$!
 

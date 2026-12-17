@@ -26,7 +26,7 @@ if ((${#zooms[@]})); then
       ez = pz; ex = px; ey = py
       for (i = k - 1; i >= 0; i--) {
         u = sprintf("((it-%.3f)/%.3f)", t[i], d[i])
-        S = sprintf("(%s*%s*%s*(%s*(6*%s-15)+10))", u, u, u, u, u) # smootherstep
+        S = sprintf("((1-(1+6*%s)*exp(-6*%s))/0.982649)", u, u) # a spring with no bounce
         r = z[i] / z0[i]
         # the centre moves with the zoom, so the camera closes in on its target in a straight line
         W = (r > .999 && r < 1.001) ? S : sprintf("((1-pow(%.5f,-%s))/%.5f)", r, S, 1 - 1 / r)
@@ -68,7 +68,7 @@ if [[ ${CHECK:-0} != 1 ]]; then
       -v gx="${gxy%,*}" -v gy="${gxy#*,}" -v gw="${gwh%x*}" -v gh="${gwh#*x}" '
       function cam(T,   i, u, S, r, W) { cz = 1; cx = .5; cy = .5
         for (i = 0; i < k; i++) { if (T < t[i]) break
-          u = (T - t[i]) / d[i]; if (u > 1) u = 1; S = u * u * u * (u * (6 * u - 15) + 10); r = z[i] / cz
+          u = (T - t[i]) / d[i]; if (u > 1) u = 1; S = (1 - (1 + 6 * u) * exp(-6 * u)) / 0.982649; r = z[i] / cz
           W = (r > .999 && r < 1.001) ? S : (1 - r ^ -S) / (1 - 1 / r)
           nx = cx + (x[i] - cx) * W; ny = cy + (y[i] - cy) * W; cz = cz * r ^ S; cx = nx; cy = ny } }
       BEGIN { k = split(zs, v, " ") / 5

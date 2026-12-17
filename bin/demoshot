@@ -61,10 +61,10 @@ for s in "${scenes[@]}"; do
 done
 
 # Settings: the file's top level only sets these and defines functions.
-screen=1280x720 scale=2 backdrop=aurora seed=4 cursor=0 xwayland=0 width=
+screen=1280x720 scale=2 backdrop=aurora seed=4 cursor=0 cursor_size=32 xwayland=0 width=
 fonts=()
 # shellcheck disable=SC1090
-eval "$(cd "$(dirname "$file")" && source "$file" >/dev/null 2>&1; declare -p screen scale backdrop seed cursor xwayland fonts 2>/dev/null)"
+eval "$(cd "$(dirname "$file")" && source "$file" >/dev/null 2>&1; declare -p screen scale backdrop seed cursor cursor_size xwayland fonts 2>/dev/null)"
 sw=${screen%x*} sh=${screen#*x}
 
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/demoshot
@@ -99,6 +99,7 @@ fi
   echo "focus_follows_mouse no"
   echo "for_window [all] floating enable"
   ((cursor)) || echo "seat seat0 hide_cursor 1"
+  echo "seat seat0 xcursor_theme ${XCURSOR_THEME:-default} $cursor_size"
   ((xwayland)) || echo "xwayland disable"
   printf 'exec bash %q --inside %q %q' "$DEMOSHOT_LIB/stage.sh" "$work" "$file"
   printf ' %q' "${scenes[@]}"
