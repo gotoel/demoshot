@@ -37,6 +37,20 @@
          border-radius: 4px; pointer-events: none; }
   #scan { position: absolute; top: 0; bottom: 0; width: 3px; background: #fff; left: -10px;
           border-left: 2px solid #0d0b14; border-right: 2px solid #0d0b14; }
+  #hud { position: absolute; left: 430px; top: 140px; width: 819px; height: 461px; z-index: 3; pointer-events: none;
+         opacity: 0; font: 600 18px Inter, sans-serif; font-variant-numeric: tabular-nums; color: #fff; }
+  #hud b { position: absolute; width: 22px; height: 22px; border: 0 solid rgba(255,255,255,.85); }
+  #hud b:nth-of-type(1) { left: 12px; top: 12px; border-width: 2px 0 0 2px; }
+  #hud b:nth-of-type(2) { right: 12px; top: 12px; border-width: 2px 2px 0 0; }
+  #hud b:nth-of-type(3) { left: 12px; bottom: 12px; border-width: 0 0 2px 2px; }
+  #hud b:nth-of-type(4) { right: 12px; bottom: 12px; border-width: 0 2px 2px 0; }
+  #hud .st { position: absolute; left: 44px; bottom: 26px; display: flex; gap: 8px; align-items: center;
+             background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 4px; }
+  #hud .st i { width: 12px; height: 12px; border-radius: 50%; background: #8a8496; }
+  #hud.rec .st i { background: #ff3b45; animation: blink 1s steps(1) infinite; }
+  #hud .fmt { position: absolute; right: 44px; bottom: 26px; color: rgba(255,255,255,.8);
+              background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 4px; }
+  @keyframes blink { 50% { opacity: 0; } }
   #page { position: absolute; inset: 0 0 -120px; background: #f6f5f9; opacity: 0; color: #1d1a26; }
   #page .bar { height: 54px; border-bottom: 1px solid #e3e0ea; display: flex; align-items: center; padding: 0 28px;
                font: 700 17px Inter; gap: 10px; color: #3a3448; }
@@ -54,6 +68,7 @@
   <div class="tag">Scripted GIFs and videos of Linux apps.</div><div class="slot" id="slot"></div>
   <pre>nix run github:gotoel/demoshot -- scenes.sh</pre></div></div>
 <div class="card" id="code"></div>
+<div id="hud"><b></b><b></b><b></b><b></b><div class="st"><i></i><span id="recword">STANDBY</span><span id="tc">00:00.00</span></div><div class="fmt">2560×1440 · 50 fps</div></div>
 <div id="pill"><i></i><span id="pilltext"></span></div>
 <div id="end"><h1>demoshot</h1><p>Scripted GIFs and videos of Linux apps.</p>
   <code>demoshot scenes.sh</code></div>
@@ -77,6 +92,7 @@ const lineOf = i => $('#l' + (i + 2)); // mark i's line
 if (mode === 'hand' || mode === 'pullback') code.remove();
 else $('#clipbox').style.opacity = 0; // shown by the transition
 if (mode === 'lines' || mode === 'final') { // laid out from the first frame, so nothing jumps
+  $('#hud').style.opacity = 1;
   Object.assign($('#clipbox').style, { transform: 'translate(430px, 140px) scale(.64)', borderRadius: '14px', boxShadow: '0 30px 80px rgba(0,0,0,.5)' });
   code.style.cssText = 'left: 40px; top: 50%; transform: translateY(-50%); width: 380px; font-size: 17px; padding: 20px 22px;';
 }
@@ -119,6 +135,13 @@ const modes = {
     await wait(500);
     v.play();
     $('#l1').classList.add('on');
+    $('#hud').classList.add('rec'); $('#recword').textContent = 'REC';
+    const tick = () => {
+      const t = v.currentTime, f = Math.floor((t % 1) * 50);
+      $('#tc').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}.${String(f).padStart(2, '0')}`;
+      if ($('#hud').classList.contains('rec')) requestAnimationFrame(tick);
+    };
+    tick();
     follow((m, i) => {
       document.querySelectorAll('.ln.on').forEach(e => { e.classList.remove('on'); e.classList.add('done'); });
       const ln = lineOf(i);
@@ -146,7 +169,13 @@ const modes = {
       await new Promise(r => { const t = () => (v.ended || v.currentTime >= MARKS.at(-1).t + 1) ? r() : requestAnimationFrame(t); t(); });
       const cb = $('#clipbox'), slot = $('#slot').getBoundingClientRect(), s = slot.width / 1280;
       const from = getComputedStyle(cb).transform;
+      document.querySelectorAll('.ln.on').forEach(e => { e.classList.remove('on'); e.classList.add('done'); });
+      $('#l' + (lines.length - 2)).classList.add('on'); // stop
+      $('#hud').classList.remove('rec'); $('#recword').textContent = 'SAVED';
+      await wait(700);
+      anim($('#hud'), [{ opacity: 1 }, { opacity: 0 }], 300);
       v.loop = true; // the notch keeps going on the page
+      if (v.ended || v.paused) { v.currentTime = 0; v.play(); }
       cb.getAnimations().forEach(a => a.cancel());
       cb.style.opacity = 1; cb.style.transform = from;
       anim(code, [{ opacity: 1, transform: 'translateY(-50%)' }, { opacity: 0, transform: 'translate(-40px, -50%)' }], 500);
