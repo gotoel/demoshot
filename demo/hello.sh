@@ -5,7 +5,7 @@ setup() {
 
 scene_hello() {
   record hello --window term 16
-  write 'echo hi from a desktop nobody sees'
+  write 'echo hello from demoshot'
   key enter
   sleep 1 && stop
 }
