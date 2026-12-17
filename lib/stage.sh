@@ -328,15 +328,36 @@ _vnc() { vncdo -s "127.0.0.1::$(_vnc_port)" "$@"; }
 _pos() { cat "$WORK/state/pointer" 2>/dev/null || echo "$((SCREEN_W / 2)) $((SCREEN_H / 2))"; }
 # move X Y: puts the pointer at X Y (logical pixels).
 move() { _vnc move $(($1 * ${scale:-2})) $(($2 * ${scale:-2})) && echo "$1 $2" >"$WORK/state/pointer"; }
-_path() { # vncdo moves from the pointer to X Y over SECONDS, eased
+_path() { # vncdo moves from the pointer to X Y over SECONDS, the way a hand moves a mouse
   local x0 y0
   read -r x0 y0 < <(_pos)
-  awk -v t="${3:-0.4}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" 'BEGIN {
-    n = int(t * 60); if (n < 2) n = 2
-    for (i = 1; i <= n; i++) { u = i / n; e = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ^ 2 / 2
-      printf "move %d %d pause 0.016 ", (a + (c - a) * e) * s, (b + (d - b) * e) * s } }'
+  awk -v t="${3:-0.5}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" '
+  function mv(x, y) { printf "move %d %d pause 0.016 ", x * s, y * s }
+  BEGIN {
+    dx = c - a; dy = d - b; L = sqrt(dx * dx + dy * dy)
+    if (L < 4) { mv(c, d); exit }
+    srand(a * 7 + b * 13 + c * 17 + d * 19) # the same motion on every run
+    ux = dx / L; uy = dy / L
+    # A slight arc to one side, its bend early in the move.
+    bend = (rand() < .5 ? -1 : 1) * L * (.06 + .06 * rand())
+    cx = a + dx * .4 - uy * bend; cy = b + dy * .4 + ux * bend
+    # Past the target by a few pixels, then back.
+    o = (L < 60 ? L * .04 : 3 + 3 * rand()); ex = c + ux * o; ey = d + uy * o
+    n = int(t * .82 * 60); if (n < 3) n = 3
+    for (i = 1; i <= n; i++) {
+      u = i / n; e = 1 - (1 - u) ^ 2.4 # quick start, long slow end
+      j = (1 - e) * .8                 # a small tremor that dies down near the target
+      x = (1 - e) ^ 2 * a + 2 * (1 - e) * e * cx + e * e * ex + (rand() - .5) * j
+      y = (1 - e) ^ 2 * b + 2 * (1 - e) * e * cy + e * e * ey + (rand() - .5) * j
+      mv(x, y)
+    }
+    m = int(t * .18 * 60) + 4
+    for (i = 1; i <= m; i++) { u = i / m; e = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ^ 2 / 2; mv(ex + (c - ex) * e, ey + (d - ey) * e) }
+    printf "pause 0.12 " # a beat before whatever comes next, as a person would
+  }'
 }
-# glide X Y [SECONDS]: moves the pointer there smoothly (default 0.4 s), eased.
+# glide X Y [SECONDS]: moves the pointer there like a hand would (default 0.5 s): a slight arc,
+# fast then slowing down, a few pixels past and back. The same on every run.
 glide() {
   # shellcheck disable=SC2046
   _vnc $(_path "$@") && echo "$1 $2" >"$WORK/state/pointer"
@@ -363,7 +384,7 @@ drag() {
       } }') mouseup 1 && echo "${pts[-2]} ${pts[-1]}" >"$WORK/state/pointer"
 }
 # click [BUTTON]: 1 left (default), 2 middle, 3 right.
-click() { _vnc mousedown "${1:-1}" pause 0.08 mouseup "${1:-1}"; }
+click() { _vnc mousedown "${1:-1}" pause 0.11 mouseup "${1:-1}"; }
 # scroll up|down [TIMES]
 scroll() { local b=4 i a=(); [[ $1 == down ]] && b=5; for ((i = 0; i < ${2:-1}; i++)); do a+=(click $b pause 0.05); done; _vnc "${a[@]}"; }
 # write TEXT [SECONDS_PER_KEY]: types TEXT like a person (default 0.06 s a key).

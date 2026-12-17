@@ -1,4 +1,4 @@
-# A web page: the pointer glides to a button and clicks it.
+# A web page: the pointer clicks into a field, an email is typed, and the button is pressed.
 #   demoshot examples/page.sh             (needs firefox)
 cursor=1
 formats=gif,mp4
@@ -9,10 +9,13 @@ setup() {
 }
 
 scene_page() {
-  move 300 200
+  move 420 560
   record page --center 640 360
-  glide 640 360 0.8
-  click
-  sleep 1.2
+  sleep 0.3
+  glide 600 377 0.6 && click
+  write 'sam@example.com' 0.07
+  sleep 0.2
+  glide 660 432 0.45 && click
+  sleep 1.4
   stop
 }
