@@ -14,6 +14,25 @@
         demoshot = pkgs.callPackage ./nix/package.nix { };
         default = demoshot;
       });
+      # nix run .#demo: makes this README's pictures (into ./docs) with demoshot itself.
+      apps = forAll (pkgs: {
+        demo = {
+          type = "app";
+          program = "${pkgs.writeShellScript "demoshot-demo" ''
+            exec ${
+              nixpkgs.lib.getExe (
+                pkgs.callPackage ./nix/package.nix {
+                  extraPackages = [
+                    pkgs.foot
+                    pkgs.imv
+                  ];
+                  fontPackages = [ pkgs.jetbrains-mono ];
+                }
+              )
+            } --out docs demo/demo.sh "$@"
+          ''}";
+        };
+      });
       overlays.default = final: _: { demoshot = final.callPackage ./nix/package.nix { }; };
       formatter = forAll (pkgs: pkgs.nixfmt);
     };

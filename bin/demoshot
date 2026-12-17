@@ -61,7 +61,7 @@ for s in "${scenes[@]}"; do
 done
 
 # Settings: the file's top level only sets these and defines functions.
-screen=1280x720 scale=2 backdrop=aurora seed=4 cursor=0 xwayland=0
+screen=1280x720 scale=2 backdrop=aurora seed=4 cursor=0 xwayland=0 width=
 fonts=()
 # shellcheck disable=SC1090
 eval "$(cd "$(dirname "$file")" && source "$file" >/dev/null 2>&1; declare -p screen scale backdrop seed cursor xwayland fonts 2>/dev/null)"
@@ -111,7 +111,8 @@ if [[ -n $cpus ]]; then
   n=$(nproc --all)
   run=(taskset -c "$((n > cpus ? n - cpus : 0))-$((n - 1))" "${run[@]}")
 fi
-export FONTCONFIG_FILE=$work/fonts.conf DEMOSHOT_RUN="${run[*]}"
+export FONTCONFIG_FILE=$work/fonts.conf DEMOSHOT_CACHE=$cache DEMOSHOT_SELF DEMOSHOT_PWD=$PWD DEMOSHOT_HOME=$HOME
+DEMOSHOT_SELF=$(readlink -f "$0")
 DBUS_CONF=$(dirname "$(readlink -f "$(command -v dbus-daemon)")")/../share/dbus-1/session.conf
 export DBUS_CONF
 unset WAYLAND_DISPLAY DISPLAY SWAYSOCK I3SOCK
@@ -120,7 +121,7 @@ WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_
   timeout -k 10 "$timeout" "${run[@]}" \
   dbus-run-session --config-file="$DBUS_CONF" -- sway -c "$work/sway.conf" >"$work/logs/sway.log" 2>&1 || status=$?
 
-cp "$work/logs/"*.log "$last/" 2>/dev/null || true
+cp "$work/logs/"*.log "$work/peek/"*.png "$last/" 2>/dev/null || true
 if ((status == 124)); then echo "demoshot: timed out after ${timeout}s; logs in $last" >&2; fi
 if ! grep -q '^done$' "$work/logs/stage.log" 2>/dev/null; then
   echo "demoshot: the stage stopped early; last lines of $last/stage.log:" >&2
@@ -131,14 +132,17 @@ fi
 failed=$(grep -c '^failed ' "$work/logs/stage.log" || true)
 for meta in "$work/clips"/*.meta; do
   [[ -e $meta ]] || continue
-  CHECK=$check "${run[@]}" bash "$DEMOSHOT_LIB/encode.sh" "$meta" "$out" "$last"
+  CHECK=$check "${run[@]}" bash "$DEMOSHOT_LIB/encode.sh" "$meta" "$out" "$last" || failed=$((failed + 1))
 done
 for s in "$work/clips"/*.still.png; do
   [[ -e $s ]] || continue
   name=$(basename "$s" .still.png)
   if ((check)); then cp "$s" "$last/$name.png"; else cp "$s" "$out/$name.png" && cp "$s" "$last/$name.png"; fi
-  printf '%-28s %8s  still\n' "$( ((check)) && echo "$last/$name.png" || echo "$out/$name.png")" "$(du -h "$s" | cut -f1)"
+  p=$out/$name.png
+  ((check)) && p=$last/$name.png
+  [[ $p == "$PWD"/* ]] && p=${p#"$PWD"/}
+  printf '%-22s %5s  still\n' "${p/#$HOME/\~}" "$(du -h "$s" | cut -f1)"
 done
 grep '^failed ' "$work/logs/stage.log" >&2 || true
-printf 'took %.0f s; contact sheets and logs: %s\n' "$(echo "$(date +%s.%N) - $start" | bc)" "$last"
+printf 'took %.0f s; contact sheets and logs: %s\n' "$(echo "$(date +%s.%N) - $start" | bc)" "${last/#$HOME/\~}"
 ((failed == 0))

@@ -3,7 +3,7 @@
 #   encode.sh CLIP.meta OUT_DIR SHEET_DIR      (CHECK=1: only the contact sheet)
 set -euo pipefail
 meta=$1 out=$2 sheets=$3
-name='' formats=gif fps=30 quality=90 geometry='' start=0 end=0
+name='' formats=gif fps=30 quality=90 width='' geometry='' start=0 end=0 skips=()
 # shellcheck disable=SC1090
 source "$meta"
 clip=${meta%.meta}.mkv
@@ -15,10 +15,28 @@ want=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
 have=$(ffprobe -v error -select_streams v -show_entries packet=pts_time -of csv=p=0 "$clip" | sort -g | tail -1)
 pad=$(awk -v w="$want" -v h="${have:-0}" -v f="$fps" 'BEGIN { p = w - h - 1 / f; printf "%.3f", (p > 0 ? p : 0) }')
 vf="fps=$fps,tpad=stop_mode=clone:stop_duration=$pad"
+# Parts left out with offcamera.
+if ((${#skips[@]})); then
+  sel='' i=0
+  for ((i = 0; i < ${#skips[@]}; i += 2)); do
+    sel+="${sel:++}between(t,$(awk -v a="${skips[i]}" -v b="${skips[i + 1]}" 'BEGIN { printf "%.3f,%.3f", a / 1e9, b / 1e9 }'))"
+    want=$(awk -v w="$want" -v a="${skips[i]}" -v b="${skips[i + 1]}" 'BEGIN { printf "%.3f", w - (b - a) / 1e9 }')
+  done
+  vf+=",select='not($sel)',setpts=N/($fps*TB)"
+fi
 read -r w h < <(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$clip" | tr x ' ')
+if [[ -n $width ]] && ((width < w)); then
+  h=$((h * width / w / 2 * 2)) w=$width
+  vf+=",scale=$w:$h:flags=lanczos"
+fi
 
 size() { du -h "$1" | cut -f1; }
-report() { printf '%-28s %8s  %sx%s  %ss\n' "$1" "$(size "$1")" "$w" "$h" "$want"; }
+pretty() { # a path as short as it reads: relative to where demoshot ran, or from ~
+  local p=$1 here=${DEMOSHOT_PWD:-$PWD}
+  if [[ $p == "$here"/* ]]; then p=${p#"$here"/}; elif [[ $p == "${DEMOSHOT_HOME:-$HOME}"/* ]]; then p="~/${p#"${DEMOSHOT_HOME:-$HOME}"/}"; fi
+  echo "$p"
+}
+report() { printf '%-22s %5s  %sx%s  %.1fs\n' "$(pretty "$1")" "$(size "$1")" "$w" "$h" "$want"; }
 
 if [[ ${CHECK:-0} != 1 ]]; then
   for f in ${formats//,/ }; do

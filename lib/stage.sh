@@ -9,7 +9,7 @@ shift 2
 exec >"$WORK/logs/stage.log" 2>&1
 cd "$(dirname "$file")" || exit 1
 t0=$(date +%s%N)
-log() { printf '[%6.2f] %s\n' "$(($(date +%s%N) - t0))e-9" "$*"; }
+log() { printf '[%6.2f] %s\n' "$(($(date +%s%N) - t0))e-9" "$*" >&2; }
 
 read -r SCREEN_W SCREEN_H < <(swaymsg -t get_outputs | jq -r '.[0].rect | "\(.width) \(.height)"')
 export SCREEN_W SCREEN_H WORK
@@ -19,9 +19,17 @@ mkdir -p "$WORK/peek" "$WORK/state"
 export HOME=$WORK/home XDG_CONFIG_HOME=$WORK/home/.config XDG_CACHE_HOME=$WORK/home/.cache \
   XDG_DATA_HOME=$WORK/home/.local/share XDG_STATE_HOME=$WORK/home/.local/state
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
-# Shells started in apps: no personal prompt (user@host) from /etc/bashrc.
-export PS1='$ ' ENV=/dev/null
-screen=1280x720 scale=2 fps=30 formats=gif quality=90
+# `demoshot` itself, for demos of demoshot.
+mkdir -p "$WORK/bin"
+printf '#!/bin/sh\nexec bash %q "$@"\n' "$DEMOSHOT_SELF" >"$WORK/bin/demoshot"
+chmod +x "$WORK/bin/demoshot"
+export PATH=$WORK/bin:$PATH
+# Shells started in apps (terminals use $SHELL): no personal prompt (user@host) or history.
+printf '%s\n' "PS1='\[\e[38;5;141m\]❯\[\e[0m\] '" 'HISTFILE=/dev/null' >"$WORK/bin/bashrc"
+printf '#!/bin/sh\nexec bash --noprofile --rcfile %q "$@"\n' "$WORK/bin/bashrc" >"$WORK/bin/shell"
+chmod +x "$WORK/bin/shell"
+export SHELL=$WORK/bin/shell
+screen=1280x720 scale=2 fps=30 formats=gif quality=90 cursor=0
 
 # ---- running things
 
@@ -36,7 +44,8 @@ launch() {
 # wait_for [-t SECONDS] WHAT CMD...: waits until CMD succeeds (checked 10 times a second).
 # Fails the scene after SECONDS (default 10), naming WHAT.
 wait_for() {
-  local t=10
+  local - t=10
+  set +eE # what is waited on may fail many times; only the timeout fails the scene
   [[ $1 == -t ]] && t=$2 && shift 2
   local what=$1 end=$(($(date +%s%N) + t * 1000000000))
   shift
@@ -58,6 +67,8 @@ wait_file() { wait_for -t "${2:-10}" "file $1" test -e "$1"; }
 # settle [SECONDS] [where]: waits until the screen (or a region, as for record) stops changing
 # for a moment, up to SECONDS (default 5). For pages and apps that load in steps.
 settle() {
+  local -
+  set +eE
   local t=${1:-5} g prev='' cur end same=0
   shift || true
   g=$(_geometry "$@") || return 1
@@ -74,24 +85,36 @@ settle() {
 # ---- windows (sway): every window floats, so it goes where it is put
 
 _tree() { swaymsg -t get_tree; }
-_crit() { echo "[app_id=\"^$1\$\"]"; }
-# window_rect APP_ID: prints "x y width height" of the window (logical pixels).
-window_rect() {
-  _tree | jq -er --arg a "$1" 'first(.. | objects | select(.app_id? == $a or .window_properties?.class? == $a))
-    | .rect | "\(.x) \(.y) \(.width) \(.height)"'
+_windows() { _tree | jq -r '.. | objects | select(.type? == "con" or .type? == "floating_con") | select(.pid? != null) | .id'; }
+_crit() { echo "[con_mark=\"^$1\$\"]"; }
+# _find NAME: "id x y width height" of the window named NAME (by app, or wait_window), or of a
+# window whose app id or X11 class is NAME.
+_find() {
+  _tree | jq -er --arg a "$1" 'first(.. | objects | select(.pid? != null)
+    | select((.marks // [] | index($a)) or .app_id == $a or .window_properties?.class == $a))
+    | "\(.id) \(.rect.x) \(.rect.y) \(.rect.width) \(.rect.height)"'
 }
-# wait_window APP_ID [SECONDS]
-wait_window() { wait_for -t "${2:-15}" "window $1" window_rect "$1"; }
-# app APP_ID CMD...: starts an app and waits for its window.
+# window_rect NAME: prints "x y width height" of the window (logical pixels).
+window_rect() { _find "$1" | cut -d' ' -f2-; }
+# wait_window NAME [SECONDS]: waits for a window with app id NAME (or named NAME by app), and
+# names it NAME for place, center, focus, close and record --window.
+wait_window() {
+  wait_for -t "${2:-15}" "window $1" _find "$1" || return 1
+  swaymsg "[con_id=$(_find "$1" | cut -d' ' -f1)] mark --add $1" >/dev/null
+}
+# app NAME CMD...: starts an app and waits for its first window, which it names NAME.
 app() {
-  local id=$1
+  local name=$1 before
   shift
-  launch "$id" "$@"
-  wait_window "$id"
+  before=$(_windows | tr '\n' ' ')
+  launch "$name" "$@"
+  _new() { _windows | grep -vxF -f <(tr ' ' '\n' <<<"$before" | grep . || true) | head -1 | grep .; }
+  wait_for -t 15 "a window from $1" _new || return 1
+  swaymsg "[con_id=$(_new)] mark --add $name" >/dev/null
 }
-# place APP_ID X Y WIDTH HEIGHT
+# place NAME X Y WIDTH HEIGHT
 place() { swaymsg "$(_crit "$1") resize set $4 $5, move position $2 $3" >/dev/null; }
-# center APP_ID [WIDTH HEIGHT]
+# center NAME [WIDTH HEIGHT]
 center() {
   if (($# == 3)); then swaymsg "$(_crit "$1") resize set $2 $3" >/dev/null; fi
   swaymsg "$(_crit "$1") move position center" >/dev/null
@@ -122,6 +145,17 @@ user_pref("ui.prefersReducedMotion", 0);
 user_pref("layout.css.prefers-color-scheme.content-override", 0);
 EOF
   MOZ_ENABLE_WAYLAND=1 app browser firefox --new-instance --no-remote --profile "$p" --name browser --kiosk "$1"
+}
+
+# backdrop PRESET|FILE [SEED]: changes the backdrop (aurora, ember, ocean, forest, dusk, paper,
+# a colour like #1e1e2e, or a picture).
+backdrop() {
+  local f=$1
+  if [[ ! -f $f ]]; then
+    f=$DEMOSHOT_CACHE/backdrops/$1-${2:-${seed:-4}}-$((SCREEN_W * scale))x$((SCREEN_H * scale)).png
+    [[ -f $f ]] || python3 -I "$DEMOSHOT_LIB/backdrop.py" "$1" "${2:-${seed:-4}}" $((SCREEN_W * scale)) $((SCREEN_H * scale)) "$f"
+  fi
+  swaymsg "output HEADLESS-1 bg $f fill" >/dev/null
 }
 
 # ---- pretend services
@@ -157,7 +191,7 @@ player() {
 #   --top W H              top centre
 #   --center W H           centre
 #   --at X Y W H           anywhere
-#   --window APP_ID [PAD]  around a window, PAD pixels wider on each side
+#   --window NAME [PAD]    around a window, PAD pixels wider on each side
 _geometry() {
   case ${1:---full} in
     --full) echo "0,0 ${SCREEN_W}x${SCREEN_H}" ;;
@@ -176,32 +210,46 @@ _where_args() { # how many arguments a place takes
     --window) [[ ${3:-} =~ ^[0-9]+$ ]] && echo 3 || echo 2 ;; *) echo 0 ;; esac
 }
 
-# record NAME [where] [--fps N] [--as gif,mp4,webm] [--quality 1-100]: films until `stop`.
-# Defaults come from the file's settings fps, formats and quality.
+# record NAME [where] [--fps N] [--as gif,mp4,webm] [--quality 1-100] [--width PX]: films until
+# `stop`. Defaults come from the file's settings fps, formats, quality and width. The picture
+# is SCREEN pixels x scale wide unless --width makes it smaller.
 record() {
   local name=$1
   shift
-  local where=() n f=$fps as=$formats q=$quality
+  local where=() n f=$fps as=$formats q=$quality wd=${width:-}
   if [[ ${1:-} == --* ]]; then
     n=$(_where_args "$@")
     ((n)) && where=("${@:1:n}") && shift "$n"
   fi
   while (($#)); do
-    case $1 in --fps) f=$2 ;; --as) as=$2 ;; --quality) q=$2 ;; *) log "record: unknown option $1"; return 1 ;; esac
+    case $1 in --fps) f=$2 ;; --as) as=$2 ;; --quality) q=$2 ;; --width) wd=$2 ;; *) log "record: unknown option $1"; return 1 ;; esac
     shift 2
   done
   local g
   g=$(_geometry "${where[@]}") || return 1
   REC_CLIP=$WORK/clips/$name
-  printf 'name=%s\nformats=%s\nfps=%s\nquality=%s\ngeometry=%q\n' "$name" "$as" "$f" "$q" "$g" >"$REC_CLIP.meta.part"
+  printf 'name=%s\nformats=%s\nfps=%s\nquality=%s\nwidth=%s\ngeometry=%q\nskips=()\n' \
+    "$name" "$as" "$f" "$q" "$wd" "$g" >"$REC_CLIP.meta.part"
   # -D: a frame every 1/fps s even when nothing moves, so the clip's timing is the real one.
   wf-recorder -D -y -o HEADLESS-1 -r "$f" -g "$g" -c libx264rgb -p crf=0 -p preset=ultrafast -p tune=zerolatency \
     -f "$REC_CLIP.mkv" >"$WORK/logs/rec-$name.log" 2>&1 &
   REC_PID=$!
   # Filming starts with the first frame, when wf-recorder sets up its output, not when it starts.
   wait_for -t 5 "the recorder" grep -q '^Output #0' "$WORK/logs/rec-$name.log" || { _kill_rec; return 1; }
-  echo "start=$(date +%s%N)" >>"$REC_CLIP.meta.part"
+  REC_START=$(date +%s%N)
+  echo "start=$REC_START" >>"$REC_CLIP.meta.part"
   log "recording $name at $g"
+}
+# offcamera CMD...: runs CMD and leaves its time out of the recording, for waits nobody wants
+# to watch (a build, a page loading). The clip jumps from before to after.
+offcamera() {
+  local a b
+  a=$(($(date +%s%N) - ${REC_START:-0}))
+  "$@"
+  local rc=$?
+  b=$(($(date +%s%N) - ${REC_START:-0}))
+  [[ -n ${REC_PID:-} ]] && echo "skips+=($a $b)" >>"$REC_CLIP.meta.part"
+  return $rc
 }
 _kill_rec() { # wf-recorder ends at its next frame; it gets 5 s
   kill -INT "$REC_PID" 2>/dev/null
@@ -238,7 +286,7 @@ peek() {
 _vnc_port() {
   [[ -f $WORK/state/vnc ]] && { cat "$WORK/state/vnc"; return; }
   local port=$((5900 + RANDOM % 1000))
-  launch wayvnc wayvnc 127.0.0.1 "$port"
+  launch wayvnc wayvnc -S "$WORK/state/wayvnc.sock" 127.0.0.1 "$port"
   wait_for "the input connection" bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" || return 1
   # One client held open: its pointer stays, so presses land.
   launch vnc-hold vncdo -s "127.0.0.1::$port" pause 100000
@@ -281,6 +329,8 @@ key() { local a=() k; for k in "$@"; do a+=(key "$k" pause 0.05); done; _vnc "${
 
 # shellcheck disable=SC1090
 source "$file"
+# sway hides an idle pointer only once it has moved: move it out of the way.
+((cursor)) || swaymsg "seat seat0 cursor set $((SCREEN_W - 1)) $((SCREEN_H - 1))" >/dev/null
 python3 -I "$DEMOSHOT_LIB/backdrop.py" covers "$WORK/covers" >/dev/null 2>&1 &
 covers_pid=$!
 
@@ -301,6 +351,7 @@ fi
 
 _failed() {
   echo "failed $1: line $2: $3"
+  grim -s 0.5 "$WORK/peek/failed-$1.png" # what the screen showed, in ~/.cache/demoshot/last
   [[ -n ${REC_PID:-} ]] && _kill_rec
   rm -f "${REC_CLIP:-/nonexistent}".{mkv,meta.part}
   exit 1

@@ -1,5 +1,5 @@
-# demoshot with everything it runs. Add your app and its helpers with
-#   demoshot.override { extraPackages = [ myapp pkgs.foot ]; }
+# demoshot with everything it runs. Add your app, its helpers and fonts with
+#   demoshot.override { extraPackages = [ myapp pkgs.foot ]; fontPackages = [ pkgs.jetbrains-mono ]; }
 {
   lib,
   stdenvNoCC,
@@ -27,6 +27,7 @@
   fontconfig,
   vanilla-dmz,
   extraPackages ? [ ],
+  fontPackages ? [ ],
 }:
 let
   python = python3.withPackages (p: [
@@ -53,7 +54,9 @@ stdenvNoCC.mkDerivation {
     makeWrapper ${bash}/bin/bash $out/bin/demoshot \
       --add-flags $out/share/demoshot/demoshot \
       --set DEMOSHOT_LIB $out/share/demoshot \
-      --set-default DEMOSHOT_FONTS "${inter}/share/fonts ${dejavu_fonts}/share/fonts" \
+      --set-default DEMOSHOT_FONTS "${
+        lib.concatMapStringsSep " " (f: "${f}/share/fonts") ([ inter dejavu_fonts ] ++ fontPackages)
+      }" \
       --set-default DEMOSHOT_FONTCONF ${fontconfig.out}/etc/fonts/conf.d \
       --set-default XCURSOR_PATH ${vanilla-dmz}/share/icons \
       --set-default XCURSOR_THEME Vanilla-DMZ \

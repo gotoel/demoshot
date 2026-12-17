@@ -4,7 +4,7 @@ backdrop=ocean
 formats=gif,mp4
 
 setup() {
-  app term foot --app-id term -o font=monospace:size=11 bash --norc --noprofile
+  app term foot -o font=monospace:size=11
   center term 720 400
 }
 
