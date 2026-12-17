@@ -45,7 +45,7 @@ if [[ ${CHECK:-0} != 1 ]]; then
       gif)
         # Full motion quality, or faint changes (a fade) leave stale pixels behind.
         ffmpeg -v error -i "$clip" -vf "$vf" -pix_fmt yuv444p -color_range pc -f yuv4mpegpipe - |
-          gifski --quiet --fps "$fps" --quality "$quality" --motion-quality 100 -o "$o" - ;;
+          gifski --quiet --fps "$fps" --quality "$quality" --motion-quality 100 --width "$w" -o "$o" - ;;
       mp4)
         ffmpeg -v error -y -i "$clip" -vf "$vf,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -preset slow \
           -crf "$((51 - quality * 33 / 100))" -pix_fmt yuv420p -movflags +faststart -an "$o" ;;
