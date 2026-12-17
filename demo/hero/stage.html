@@ -155,10 +155,10 @@ const modes = {
       const tx = 430 + x * s, ty = 140 + y * s;
       anim(f, [
         { transform: 'translate(0,0)', opacity: 1, boxShadow: '0 0 0 0 rgba(185,140,255,0)' },
-        { transform: `translate(${tx - a.left}px, ${ty - a.top}px)`, opacity: 1, offset: .7,
+        { transform: `translate(${tx - a.left}px, ${ty - a.top}px)`, opacity: 1, offset: .75,
           outline: '2px solid #b98cff' },
         { transform: `translate(${tx - a.left}px, ${ty - a.top}px)`, opacity: 0,
-          outline: '2px solid #b98cff' }], 450, 'cubic-bezier(.3,.8,.3,1)').then(() => f.remove());
+          outline: '2px solid #b98cff' }], 260, 'cubic-bezier(.2,.9,.3,1)').then(() => f.remove());
     });
     await end();
   },
