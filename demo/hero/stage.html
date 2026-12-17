@@ -11,7 +11,7 @@
   body { font: 500 16px/1.4 Inter, sans-serif; color: var(--ink); }
   #bg { position: absolute; inset: 0; background: url(backdrop.png) center / cover; }
   #clipbox { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0;
-             overflow: hidden; }
+             overflow: hidden; z-index: 2; }
   video { width: 1280px; height: 720px; display: block; }
   .card { position: absolute; background: #15121f; border: 1px solid #2b2639;
           border-radius: 10px; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
@@ -51,22 +51,22 @@
 <div id="bg"></div>
 <div id="clipbox"><video id="v" muted preload="auto" playsinline></video></div>
 <div id="page"><div class="bar"><b></b>demoshot</div><div class="doc"><h2>demoshot</h2>
-  <div class="tag">Record demos of Linux apps on a hidden desktop.</div><div class="slot" id="slot"></div>
+  <div class="tag">Scripted GIFs and videos of Linux apps.</div><div class="slot" id="slot"></div>
   <pre>nix run github:gotoel/demoshot -- scenes.sh</pre></div></div>
 <div class="card" id="code"></div>
 <div id="pill"><i></i><span id="pilltext"></span></div>
-<div id="end"><h1>demoshot</h1><p>Real apps, driven by a script, on a desktop nobody sees.</p>
+<div id="end"><h1>demoshot</h1><p>Scripted GIFs and videos of Linux apps.</p>
   <code>demoshot scenes.sh</code></div>
 <script src="data.js"></script>
 <script>
 const [mode, ...flags] = location.hash.slice(1).split('&');
-const RATE = window.RATE || 2, MARKS = window.MARKS || [];
+const RATE = window.RATE || 1.25, MARKS = window.MARKS || [];
 const $ = s => document.querySelector(s), v = $('#v'), code = $('#code');
 v.src = window.CLIP; v.playbackRate = RATE;
 
 // The scene's code, one line per mark, between `record` and `stop`.
 const short = t => t.length > 40 ? t.slice(0, 38) + ' …' : t;
-const lines = ['scene_desktop() {', '  record desktop', ...MARKS.map(m => '  ' + short(m.text)), '  stop', '}'];
+const lines = [`scene_${window.SCENE || 'notch'}() {`, '  ' + (window.RECORD || 'record notch'), ...MARKS.map(m => '  ' + short(m.text)), '  stop', '}'];
 const hl = l => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/('[^']*')/g, '<span class="s">$1</span>')
   .replace(/^(\s*)([a-z_]+)/, '$1<span class="fn">$2</span>')
@@ -75,6 +75,7 @@ const hl = l => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 code.innerHTML = '<div class="file">scenes.sh</div>' + lines.map((l, i) => `<span class="ln" id="l${i}">${hl(l)}</span>`).join('');
 const lineOf = i => $('#l' + (i + 2)); // mark i's line
 if (mode === 'hand' || mode === 'pullback') code.remove();
+else $('#clipbox').style.opacity = 0; // shown by the transition
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const anim = (el, kf, ms, ease = 'cubic-bezier(.2,.7,.2,1)', delay = 0) =>
@@ -113,7 +114,7 @@ const modes = {
     $('#clipbox').style.borderRadius = '14px';
     $('#clipbox').style.boxShadow = '0 30px 80px rgba(0,0,0,.5)';
     $('#clipbox').style.opacity = 0;
-    code.style.cssText = 'left: 40px; top: 50%; transform: translateY(-50%); width: 360px; font-size: 13px; padding: 20px;';
+    code.style.cssText = 'left: 40px; top: 50%; transform: translateY(-50%); width: 380px; font-size: 17px; padding: 20px 22px;';
     await wait(900);
     anim($('#clipbox'), [{ opacity: 0, transform: 'translate(470px, 160px) scale(.6)' }, { opacity: 1, transform: 'translate(430px, 140px) scale(.64)' }], 700);
     await wait(500);
@@ -126,7 +127,7 @@ const modes = {
       if (!m.rect) return;
       const a = ln.getBoundingClientRect(), [x, y, w, h] = m.rect, s = .64;
       const f = document.createElement('div');
-      f.className = 'fly'; f.innerHTML = ln.innerHTML; f.style.fontSize = '13px';
+      f.className = 'fly'; f.innerHTML = ln.innerHTML; f.style.fontSize = '17px';
       f.style.left = a.left + 'px'; f.style.top = a.top + 'px';
       document.body.appendChild(f);
       const tx = 430 + x * s, ty = 140 + y * s;
@@ -142,8 +143,16 @@ const modes = {
 
   // 3. The code bursts into sparks and the live desktop is underneath.
   async dissolve() {
-    code.querySelectorAll('.ln').forEach(ln => {
-      ln.innerHTML = ln.innerHTML.replace(/(<[^>]+>)|([^<])/g, (m, tag, ch) => tag || `<span class="ch">${ch}</span>`);
+    const walk = document.createTreeWalker(code, NodeFilter.SHOW_TEXT), texts = [];
+    while (walk.nextNode()) if (walk.currentNode.parentElement.closest('.ln')) texts.push(walk.currentNode);
+    texts.forEach(t => {
+      const frag = document.createDocumentFragment();
+      for (const w of t.textContent.split(/(\s+)/)) {
+        if (!w) continue;
+        if (/^\s+$/.test(w)) { frag.appendChild(document.createTextNode(w)); continue; }
+        const sp = document.createElement('span'); sp.className = 'ch'; sp.textContent = w; frag.appendChild(sp);
+      }
+      t.replaceWith(frag);
     });
     $('#clipbox').style.opacity = 0;
     await wait(1600);
@@ -151,7 +160,7 @@ const modes = {
     chars.forEach((c, i) => {
       const r = c.getBoundingClientRect(), dx = (r.left - 640) * (.6 + Math.random()), dy = (r.top - 360) * (.6 + Math.random()) - 120 * Math.random();
       anim(c, [{ transform: 'none', opacity: 1, filter: 'none' },
-               { transform: `translate(${dx}px, ${dy}px) rotate(${(Math.random() - .5) * 540}deg) scale(${.3 + Math.random()})`,
+               { transform: `translate(${dx}px, ${dy}px) rotate(${(Math.random() - .5) * 120}deg) scale(${.4 + Math.random() * .8})`,
                  opacity: 0, color: '#d9b8ff' }], 900 + Math.random() * 500, 'cubic-bezier(.3,.6,.4,1)', Math.random() * 350);
     });
     anim(code, [{ background: '#15121f', borderColor: '#2b2639' },
@@ -183,6 +192,7 @@ const modes = {
   async wipe() {
     const scan = document.createElement('div'); scan.id = 'scan'; document.body.appendChild(scan);
     $('#clipbox').style.clipPath = 'inset(0 100% 0 0)';
+    $('#clipbox').style.opacity = 1;
     await wait(1600);
     v.play();
     const ms = 1300, t0 = performance.now();
