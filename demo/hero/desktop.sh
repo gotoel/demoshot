@@ -56,8 +56,8 @@ scene_desktop() {
   offcamera open_notes
   mark 'app notes gnome-text-editor' notes
   glide $(at notes 140 110) 0.5 && click
-  mark "write 'Made on a desktop nobody sees.'" notes
-  write 'Made on a desktop nobody sees.' 0.04
+  mark "write 'Recorded with demoshot.'" notes
+  write 'Recorded with demoshot.' 0.04
   sleep 0.5
   mark 'ipc view open'
   ipc view open
