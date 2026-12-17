@@ -3,7 +3,7 @@
 #   encode.sh CLIP.meta OUT_DIR SHEET_DIR      (CHECK=1: only the contact sheet)
 set -euo pipefail
 meta=$1 out=$2 sheets=$3
-name='' formats=gif fps=30 quality=90 width='' geometry='' start=0 end=0 skips=()
+name='' formats=gif fps=30 quality=90 width='' geometry='' start=0 end=0 skips=() zooms=()
 # shellcheck disable=SC1090
 source "$meta"
 clip=${meta%.meta}.mkv
@@ -15,6 +15,24 @@ want=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
 have=$(ffprobe -v error -select_streams v -show_entries packet=pts_time -of csv=p=0 "$clip" | sort -g | tail -1)
 pad=$(awk -v w="$want" -v h="${have:-0}" -v f="$fps" 'BEGIN { p = w - h - 1 / f; printf "%.3f", (p > 0 ? p : 0) }')
 vf="fps=$fps,tpad=stop_mode=clone:stop_duration=$pad"
+read -r w h < <(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$clip" | tr x ' ')
+# Camera moves from zoom: each eases from where the camera was to where it was asked to go.
+if ((${#zooms[@]})); then
+  read -r zz zx zy < <(printf '%s\n' "${zooms[@]}" | awk '
+    { v[n++] = $1 } END {
+      k = n / 5; pz = 1; px = .5; py = .5
+      for (i = 0; i < k; i++) { t[i] = v[5*i]; d[i] = v[5*i+1]; z[i] = v[5*i+2]; x[i] = v[5*i+3]; y[i] = v[5*i+4]
+        z0[i] = pz; x0[i] = px; y0[i] = py; pz = z[i]; px = x[i]; py = y[i] }
+      ez = pz; ex = px; ey = py
+      for (i = k - 1; i >= 0; i--) {
+        s = sprintf("((it-%.3f)/%.3f)", t[i], d[i]); s = sprintf("(%s*%s*(3-2*%s))", s, s, s)
+        ez = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f*pow(%.4f,%s),%s))", t[i], z0[i], t[i] + d[i], z0[i], z[i] / z0[i], s, ez)
+        ex = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f+%.4f*%s,%s))", t[i], x0[i], t[i] + d[i], x0[i], x[i] - x0[i], s, ex)
+        ey = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f+%.4f*%s,%s))", t[i], y0[i], t[i] + d[i], y0[i], y[i] - y0[i], s, ey)
+      }
+      print ez, ex, ey }')
+  vf+=",zoompan=z='$zz':x='max(0,min(iw-iw/zoom,($zx)*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,($zy)*ih-ih/zoom/2))':d=1:s=${w}x$h:fps=$fps"
+fi
 # Parts left out with offcamera.
 if ((${#skips[@]})); then
   sel='' i=0
@@ -24,7 +42,6 @@ if ((${#skips[@]})); then
   done
   vf+=",select='not($sel)',setpts=N/($fps*TB)"
 fi
-read -r w h < <(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$clip" | tr x ' ')
 if [[ -n $width ]] && ((width < w)); then
   h=$((h * width / w / 2 * 2)) w=$width
   vf+=",scale=$w:$h:flags=lanczos"

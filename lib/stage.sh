@@ -249,7 +249,7 @@ record() {
   done
   local g
   g=$(_geometry "${where[@]}") || return 1
-  REC_CLIP=$WORK/clips/$name
+  REC_CLIP=$WORK/clips/$name REC_GEOM=$g
   printf 'name=%s\nformats=%s\nfps=%s\nquality=%s\nwidth=%s\ngeometry=%q\nskips=()\n' \
     "$name" "$as" "$f" "$q" "$wd" "$g" >"$REC_CLIP.meta.part"
   # -D: a frame every 1/fps s even when nothing moves, so the clip's timing is the real one.
@@ -261,6 +261,31 @@ record() {
   REC_START=$(date +%s%N)
   echo "start=$REC_START" >>"$REC_CLIP.meta.part"
   log "recording $name at $g"
+}
+# zoom NAME [SECONDS]          the camera moves in on window NAME, filling the picture
+# zoom X Y [FACTOR] [SECONDS]   ...on the screen point X Y, FACTOR times closer (default 2)
+# zoom out [SECONDS]            ...and back to the whole picture
+# The move is eased and takes SECONDS (default 0.6); zoom waits for it. Recordings are scale
+# times sharper than the screen: with the width setting at the screen size, a close-up up to
+# that factor stays sharp.
+zoom() {
+  [[ -n ${REC_CLIP:-} && -f $REC_CLIP.meta.part ]] || { log "zoom: not recording"; return 1; }
+  local gx gy gw gh r f cx cy d x y w h
+  gx=${REC_GEOM%%,*} r=${REC_GEOM#*,}
+  gy=${r%% *} r=${r#* } gw=${r%x*} gh=${r#*x}
+  if [[ $1 == out ]]; then
+    f=1 cx=$((gx + gw / 2)) cy=$((gy + gh / 2)) d=${2:-0.6}
+  elif [[ $1 =~ ^[0-9]+$ ]]; then
+    f=${3:-2} cx=$1 cy=$2 d=${4:-0.6}
+  else
+    read -r x y w h < <(window_rect "$1") || { log "zoom: no window $1"; return 1; }
+    f=$(awk -v a="$gw" -v b="$gh" -v w="$w" -v h="$h" 'BEGIN { z = a / (w + 48); if (b / (h + 48) < z) z = b / (h + 48); printf "%.3f", (z < 1 ? 1 : z > 4 ? 4 : z) }')
+    cx=$((x + w / 2)) cy=$((y + h / 2)) d=${2:-0.6}
+  fi
+  # When, how long, how close, and the centre as a share of the picture.
+  awk -v n="$(date +%s%N)" -v s="$REC_START" -v d="$d" -v f="$f" -v x="$cx" -v y="$cy" -v gx="$gx" -v gy="$gy" -v gw="$gw" -v gh="$gh" \
+    'BEGIN { printf "zooms+=(%.3f %.3f %.3f %.4f %.4f)\n", (n - s) / 1e9, d, f, (x - gx) / gw, (y - gy) / gh }' >>"$REC_CLIP.meta.part"
+  sleep "$d"
 }
 # offcamera CMD...: runs CMD and leaves its time out of the recording, for waits nobody wants
 # to watch (a build, a page loading). The clip jumps from before to after.

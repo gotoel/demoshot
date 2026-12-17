@@ -61,6 +61,9 @@ Set at the top of the file.
 | `record NAME [where] [--fps N] [--as gif,mp4] [--quality Q] [--width PX]` | start filming |
 | `stop` | stop filming |
 | `offcamera CMD...` | run CMD and cut its time out of the recording |
+| `zoom NAME [S]` | move the camera in on window NAME (eased, S seconds, default 0.6) |
+| `zoom X Y [FACTOR] [S]` | move the camera in on a screen point, FACTOR times closer (default 2) |
+| `zoom out [S]` | back to the whole picture |
 | `still NAME [where]` | a PNG, saved with the recordings |
 | `peek NAME [where]` | a PNG for checking a layout, saved only in `~/.cache/demoshot/last` |
 
@@ -139,3 +142,23 @@ demoshot.packages.${system}.default.override {
 Run `bin/demoshot` from a checkout. It needs bash, foot, sway, wf-recorder, wayvnc, grim, jq, ffmpeg,
 gifski, dbus, bc, and Python 3 with dbus-next, Pillow and vncdotool. Set `DEMOSHOT_FONTS` to the
 font folders to use.
+
+### Close-ups
+
+`zoom` moves the camera while recording; it is applied when the clip is encoded, so it costs
+nothing while filming. Recordings are `scale` times the screen's pixels, so set `width` to the
+recorded area's size and a close-up up to that factor stays sharp:
+
+```bash
+width=960
+scene_form() {
+  record form --center 960 540
+  glide 600 377 && click
+  zoom 640 377 2.2           # in on the field
+  write 'sam@example.com'
+  zoom out                   # back out for the click
+  glide 660 432 && click
+  sleep 1 && stop
+}
+```
+
