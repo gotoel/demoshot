@@ -17,7 +17,7 @@ open_stage() { # open_stage STYLE [CLIP]: the stage page with clip notch (defaul
         echo ';'; } >"$p/data.js" ;;
     form) # Marks are in the 1120-wide picture; the stage shows it 1280 wide.
       { echo 'window.CLIP = "clip.webm"; window.SCENE = "form"; window.RECORD = "record form --center 1120 630";'
-        echo 'window.RATE = 1.2; window.FMT = "2240×1260 · 30 fps";'
+        echo 'window.RATE = 1.6; window.FMT = "2240×1260 · 30 fps";'
         printf 'window.MARKS = '
         jq -c 'map(if .rect then .rect |= map(. * 1280 / 1120) else . end)' "$CLIP_DIR/form.marks.json"
         echo ';'; } >"$p/data.js" ;;
@@ -43,4 +43,4 @@ scene_zoom() { take zoom 15; }
 scene_wipe() { take wipe 15; }
 scene_pullback() { take pullback 15; }
 scene_final() { take final 13; }
-scene_form() { take hold 19 form; }
+scene_form() { take hold 15 form; }
