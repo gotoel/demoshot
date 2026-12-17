@@ -84,7 +84,8 @@ the out folder. Add `peek` calls to check a layout before recording it.
 ## Before/after media for a pull request
 
 Record the same scenes twice, once with the base version of the app and once with the PR's,
-then pair them:
+then pair them. If the project has its own recipe (for example docs/demo/README.md), use it.
+Otherwise:
 
 ```
 # 1. before: the base branch, in a separate worktree
