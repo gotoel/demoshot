@@ -49,6 +49,10 @@ Set at the top of the file.
 | `quality` | `90` | 1-100 |
 | `width` | | scale recordings down to this width |
 | `cursor` | `0` | `1` shows the pointer |
+| `cursor_size` | `32` | the pointer's size |
+| `pointer_speed` | `1` | how fast `glide` moves; `1.5` is half as fast again, `0.7` slower |
+| `pointer_arc` | `1` | how much `glide` curves; `0` is a straight line |
+| `pointer_overshoot` | `1` | `0`: `glide` never goes past its target on long moves |
 | `xwayland` | `0` | `1` runs X11 apps |
 | `fonts` | `()` | font folders to add to Inter and DejaVu |
 

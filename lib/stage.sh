@@ -360,32 +360,19 @@ _vnc() { vncdo -s "127.0.0.1::$(_vnc_port)" "$@"; }
 _pos() { cat "$WORK/state/pointer" 2>/dev/null || echo "$((SCREEN_W / 2)) $((SCREEN_H / 2))"; }
 # move X Y: puts the pointer at X Y (logical pixels).
 move() { _vnc move $(($1 * ${scale:-2})) $(($2 * ${scale:-2})) && echo "$1 $2" >"$WORK/state/pointer"; }
-_path() { # vncdo moves from the pointer to X Y over SECONDS, like a product demo
+_path() { # vncdo moves from the pointer to X Y (lib/pointer.py, ported from ghost-cursor)
   local x0 y0
   read -r x0 y0 < <(_pos)
-  awk -v t="${3:-}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" '
-  function mv(x, y) { printf "move %d %d pause 0.016 ", x * s, y * s }
-  BEGIN {
-    dx = c - a; dy = d - b; L = sqrt(dx * dx + dy * dy)
-    if (L < 2) { mv(c, d); exit }
-    if (t == "") { t = .5 + L / 1000; if (t > 1.2) t = 1.2 } # longer moves take longer
-    # A soft arc, the same on every run.
-    srand(a * 7 + b * 13 + c * 17 + d * 19)
-    bend = (rand() < .5 ? -1 : 1) * L * .05
-    cx = a + dx * .5 - dy / L * bend; cy = b + dy * .5 + dx / L * bend
-    # A spring with no bounce: it picks up speed smoothly, then glides to rest on the target.
-    k = 6; norm = 1 - (1 + k) * exp(-k)
-    n = int(t * 60); if (n < 3) n = 3
-    for (i = 1; i <= n; i++) {
-      u = i / n; e = (1 - (1 + k * u) * exp(-k * u)) / norm
-      mv((1 - e) ^ 2 * a + 2 * (1 - e) * e * cx + e * e * c, (1 - e) ^ 2 * b + 2 * (1 - e) * e * cy + e * e * d)
-    }
-    printf "pause 0.15 " # a beat on the target before a click
-  }'
+  SCALE=${scale:-2} SEED=${seed:-} POINTER_SPEED=${pointer_speed:-1} POINTER_ARC=${pointer_arc:-1} \
+    POINTER_OVERSHOOT=${pointer_overshoot:-1} python3 -I "$DEMOSHOT_LIB/pointer.py" "$x0" "$y0" "$1" "$2" "${3:-}" "${4:-}"
+  printf ' pause 0.08' # a beat on the target before a click
 }
-# glide X Y [SECONDS]: moves the pointer there the way product demos do: a soft arc, picking up
-# speed smoothly and settling exactly on the target. Longer moves take longer unless SECONDS is
-# given. The same on every run.
+# glide X Y [SECONDS] [WIDTH]: moves the pointer there along a natural curve, ported from
+# ghost-cursor: a bend off to one side, timed by Fitts's law (longer and smaller targets take
+# longer; WIDTH is the target's width, default 100), paced like a reaching hand, and on long
+# moves a little past the target and back. The same on every run. Settings: pointer_speed
+# (default 1; 1.5 is half as fast again), pointer_arc (default 1; 0 is a straight line) and
+# pointer_overshoot (default 1; 0 never goes past the target).
 glide() {
   # shellcheck disable=SC2046
   _vnc $(_path "$@") && echo "$1 $2" >"$WORK/state/pointer"
