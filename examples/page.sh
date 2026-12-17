@@ -1,6 +1,7 @@
 # A web page: the pointer glides to a button and clicks it.
 #   demoshot examples/page.sh             (needs firefox)
 cursor=1
+formats=gif,mp4
 
 setup() {
   browser "file://$PWD/page/index.html"

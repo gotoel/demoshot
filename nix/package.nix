@@ -5,6 +5,7 @@
   stdenvNoCC,
   makeWrapper,
   bash,
+  foot,
   sway,
   wf-recorder,
   wayvnc,
@@ -64,6 +65,7 @@ stdenvNoCC.mkDerivation {
         lib.makeBinPath (
           [
             bash
+            foot
             sway
             wf-recorder
             wayvnc
