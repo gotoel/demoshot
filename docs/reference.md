@@ -30,6 +30,14 @@ demoshot-out/hello.gif   40K  1336x304  5.2s
 took 7 s; contact sheets and logs: ~/.cache/demoshot/last
 ```
 
+Other commands:
+
+| | |
+|---|---|
+| `demoshot guide` | a one-page guide, for people and coding agents |
+| `demoshot init [FILE]` | write a starter scenes file (default `docs/demo/scenes.sh`) and print a flake snippet |
+| `demoshot compare BEFORE AFTER [-o DIR]` | pair same-named recordings of two runs into labelled before/after GIFs (and MP4s, PNGs); `--side`, `--stack`, `--labels A,B`, `--width PX`; contact sheets in `~/.cache/demoshot/compare` |
+
 `~/.cache/demoshot/last` holds, for the last run: a contact sheet per recording (8 frames,
 `NAME.sheet.jpg`), the log of every app started with `launch` or `app`, `stage.log`, and a
 screenshot of the screen when a scene failed (`failed-SCENE.png`).

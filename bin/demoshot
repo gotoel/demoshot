@@ -11,9 +11,18 @@ DEMOSHOT_LIB=${DEMOSHOT_LIB:-$(cd "$(dirname "$(readlink -f "$0")")/../lib" && p
 export DEMOSHOT_LIB
 VERSION=0.1.0
 
+case ${1:-} in
+  guide) exec cat "$DEMOSHOT_LIB/guide.md" ;;
+  init) shift && exec bash "$DEMOSHOT_LIB/init.sh" "$@" ;;
+  compare) shift && exec nice -n 19 bash "$DEMOSHOT_LIB/compare.sh" "$@" ;;
+esac
+
 usage() {
   cat <<'EOF'
 Usage: demoshot [options] SCENES_FILE [scene ...]
+       demoshot guide                    how to use demoshot, in one page (for people and agents)
+       demoshot init [FILE]              write a starter scenes file (default: docs/demo/scenes.sh)
+       demoshot compare BEFORE AFTER     before/after recordings side by side, for pull requests
 
 Options:
   -o, --out DIR      where recordings go (default: ./demoshot-out)
