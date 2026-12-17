@@ -157,6 +157,13 @@ user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("general.smoothScroll", true);
 user_pref("ui.prefersReducedMotion", 0);
 user_pref("layout.css.prefers-color-scheme.content-override", 0);
+user_pref("signon.rememberSignons", false);
+user_pref("signon.autofillForms", false);
+user_pref("signon.generation.enabled", false);
+user_pref("signon.firefoxRelay.feature", "disabled");
+user_pref("browser.formfill.enable", false);
+user_pref("extensions.formautofill.addresses.enabled", false);
+user_pref("extensions.formautofill.creditCards.enabled", false);
 EOF
   MOZ_ENABLE_WAYLAND=1 app browser firefox --new-instance --no-remote --profile "$p" --name browser --kiosk "$1"
 }
@@ -363,7 +370,7 @@ move() { _vnc move $(($1 * ${scale:-2})) $(($2 * ${scale:-2})) && echo "$1 $2" >
 _path() { # vncdo moves from the pointer to X Y (lib/pointer.py, ported from ghost-cursor)
   local x0 y0
   read -r x0 y0 < <(_pos)
-  SCALE=${scale:-2} SEED=${seed:-} POINTER_SPEED=${pointer_speed:-1} POINTER_ARC=${pointer_arc:-1} \
+  SCALE=${scale:-2} SCREEN_W=$SCREEN_W SCREEN_H=$SCREEN_H SEED=${seed:-} POINTER_SPEED=${pointer_speed:-1} POINTER_ARC=${pointer_arc:-1} \
     POINTER_OVERSHOOT=${pointer_overshoot:-1} python3 -I "$DEMOSHOT_LIB/pointer.py" "$x0" "$y0" "$1" "$2" "${3:-}" "${4:-}"
   printf ' pause 0.08' # a beat on the target before a click
 }
@@ -400,6 +407,8 @@ drag() {
 }
 # click [BUTTON]: 1 left (default), 2 middle, 3 right.
 click() { _vnc mousedown "${1:-1}" pause 0.11 mouseup "${1:-1}"; }
+# dclick: a double click with the left button.
+dclick() { _vnc mousedown 1 pause 0.06 mouseup 1 pause 0.09 mousedown 1 pause 0.06 mouseup 1; }
 # scroll up|down [TIMES]
 scroll() { local b=4 i a=(); [[ $1 == down ]] && b=5; for ((i = 0; i < ${2:-1}; i++)); do a+=(click $b pause 0.05); done; _vnc "${a[@]}"; }
 # write TEXT [SECONDS_PER_KEY]: types TEXT like a person (default 0.06 s a key).

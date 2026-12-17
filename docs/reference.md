@@ -106,6 +106,7 @@ Windows float: they go where you put them.
 | `move X Y` | put the pointer there |
 | `glide X Y [S]` | move it there smoothly (default 0.4 s) |
 | `click [BUTTON]` | 1 left, 2 middle, 3 right |
+| `dclick` | a double click |
 | `scroll up\|down [N]` | |
 | `write TEXT [S]` | type TEXT, a key every S seconds (default 0.06) |
 | `key KEY...` | `enter`, `tab`, `ctrl-a`, `alt-f4`... |
@@ -150,20 +151,19 @@ font folders to use.
 ### Close-ups
 
 `zoom` moves the camera while recording; it is applied when the clip is encoded, so it costs
-nothing while filming. The camera eases in and out (1.2 s by default) and leaves a third of room
-around what it closes in on. Recordings are `scale` times the screen's pixels, so set `width` to
-the recorded area's size and a close-up up to that factor stays sharp. examples/form.sh:
+nothing while filming. The camera moves like a spring with no bounce (1.4 s by default) and leaves
+a third of room around what it closes in on. Recordings are `scale` times the screen's pixels, so
+a close-up up to that factor stays sharp. examples/signup.sh, on a real sign-up page:
 
 ```bash
-width=1120
-scene_form() {
-  record form --center 1120 630
-  pick name                       # glide && click, by name
-  write 'aurora-site'
-  zoom --rect 371 298 538 150     # in on the plans and settings
-  pick pro
-  pick backups
-  zoom out                        # back out for the button
+scene_signup() {
+  record signup
+  fill name 'Ada Lovelace'          # glide, click, write
+  fill email 'ada@example.com'
+  zoom --rect 473 387 334 100       # in on the passwords
+  fill password 'analytical'
+  fill confirm 'analytical'
+  zoom out                          # back out for the button
   pick create
   sleep 1 && stop
 }

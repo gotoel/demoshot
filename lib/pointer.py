@@ -3,7 +3,7 @@
     pointer.py X0 Y0 X1 Y1 [SECONDS] [TARGET_WIDTH]
 
 Prints vncdo commands (`move X Y pause S ...`) in recorded pixels. Settings come from the
-environment: SCALE, POINTER_SPEED (1), POINTER_ARC (1), POINTER_OVERSHOOT (1), SEED.
+environment: SCALE, SCREEN_W, SCREEN_H, POINTER_SPEED (1), POINTER_ARC (1), POINTER_OVERSHOOT (1), SEED.
 
 The path's shape, its Fitts's-law timing and its overshoot are ported from ghost-cursor
 (https://github.com/Xetera/ghost-cursor), under its MIT licence:
@@ -124,6 +124,9 @@ def main():
         points += leg(rng, over, b, OVERSHOOT_SPREAD * .3, max(.12, total * .3))
     else:
         points += leg(rng, a, b, None, total)
+    # On the screen, as ghost-cursor keeps it (vncdo stalls on a point off the screen).
+    w, h = env("SCREEN_W", 1e9), env("SCREEN_H", 1e9)
+    points = [(min(max(x, 0), w - 1), min(max(y, 0), h - 1)) for x, y in points]
     print(" ".join(f"move {round(x * scale)} {round(y * scale)} pause {1 / FPS:.4f}" for x, y in points))
 
 
