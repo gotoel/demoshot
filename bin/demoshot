@@ -132,7 +132,8 @@ fi
 failed=$(grep -c '^failed ' "$work/logs/stage.log" || true)
 for meta in "$work/clips"/*.meta; do
   [[ -e $meta ]] || continue
-  CHECK=$check "${run[@]}" bash "$DEMOSHOT_LIB/encode.sh" "$meta" "$out" "$last" || failed=$((failed + 1))
+  CHECK=$check "${run[@]}" bash "$DEMOSHOT_LIB/encode.sh" "$meta" "$out" "$last" ||
+    { failed=$((failed + 1)) && echo "failed $(basename "$meta" .meta): encoding (see the lines above)" >&2; }
 done
 for s in "$work/clips"/*.still.png; do
   [[ -e $s ]] || continue

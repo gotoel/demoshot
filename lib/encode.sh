@@ -39,6 +39,12 @@ pretty() { # a path as short as it reads: relative to where demoshot ran, or fro
 report() { printf '%-22s %5s  %sx%s  %.1fs\n' "$(pretty "$1")" "$(size "$1")" "$w" "$h" "$want"; }
 
 if [[ ${CHECK:-0} != 1 ]]; then
+  # Marks, on the clip's own clock (offcamera cuts moved them earlier).
+  if [[ -f ${meta%.meta}.marks ]]; then
+    jq -s --argjson sk "$(printf '%s\n' "${skips[@]}" | jq -sc '[range(0; length; 2) as $i | [.[$i] / 1e9, .[$i + 1] / 1e9]]')" \
+      'map(.t as $t | .t = ($t - ([$sk[] | select(.[1] <= $t) | .[1] - .[0]] | add // 0)))' \
+      "${meta%.meta}.marks" >"$out/$name.marks.json"
+  fi
   for f in ${formats//,/ }; do
     o=$out/$name.$f
     case $f in

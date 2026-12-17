@@ -19,6 +19,16 @@ mkdir -p "$WORK/peek" "$WORK/state"
 export HOME=$WORK/home XDG_CONFIG_HOME=$WORK/home/.config XDG_CACHE_HOME=$WORK/home/.cache \
   XDG_DATA_HOME=$WORK/home/.local/share XDG_STATE_HOME=$WORK/home/.local/state
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
+# GTK and Qt apps: dark, the bundled font, drawn on the CPU (no GPU here, and the cheapest path).
+for v in 3.0 4.0; do
+  mkdir -p "$XDG_CONFIG_HOME/gtk-$v"
+  printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-font-name=Inter 10\ngtk-icon-theme-name=Adwaita\n' \
+    >"$XDG_CONFIG_HOME/gtk-$v/settings.ini"
+done
+export GSK_RENDERER=cairo ADW_DEBUG_COLOR_SCHEME=prefer-dark GTK_USE_PORTAL=0 QT_QPA_PLATFORM=wayland
+# App settings (GSettings) in a plain file in the fresh home; set them with `gset`.
+export GSETTINGS_BACKEND=keyfile
+mkdir -p "$XDG_CONFIG_HOME/glib-2.0/settings"
 # `demoshot` itself, for demos of demoshot.
 mkdir -p "$WORK/bin"
 printf '#!/bin/sh\nexec bash %q "$@"\n' "$DEMOSHOT_SELF" >"$WORK/bin/demoshot"
@@ -99,7 +109,10 @@ window_rect() { _find "$1" | cut -d' ' -f2-; }
 # wait_window NAME [SECONDS]: waits for a window with app id NAME (or named NAME by app), and
 # names it NAME for place, center, focus, close and record --window.
 wait_window() {
-  wait_for -t "${2:-15}" "window $1" _find "$1" || return 1
+  wait_for -t "${2:-15}" "window $1" _find "$1" || {
+    log "open windows (app id / class): $(_tree | jq -r '[.. | objects | select(.pid? != null) | .app_id // .window_properties?.class // "?"] | join(", ")')"
+    return 1
+  }
   swaymsg "[con_id=$(_find "$1" | cut -d' ' -f1)] mark --add $1" >/dev/null
 }
 # app NAME CMD...: starts an app and waits for its first window, which it names NAME.
@@ -156,6 +169,15 @@ backdrop() {
     [[ -f $f ]] || python3 -I "$DEMOSHOT_LIB/backdrop.py" "$1" "${2:-${seed:-4}}" $((SCREEN_W * scale)) $((SCREEN_H * scale)) "$f"
   fi
   swaymsg "output HEADLESS-1 bg $f fill" >/dev/null
+}
+
+# gset SCHEMA KEY VALUE: sets an app setting before the app starts, e.g.
+#   gset org.gnome.TextEditor style-scheme "'classic-dark'"     (VALUE in GVariant text form)
+gset() {
+  local f=$XDG_CONFIG_HOME/glib-2.0/settings/keyfile g="[${1//.//}]"
+  touch "$f"
+  grep -qxF "$g" "$f" || printf '\n%s\n' "$g" >>"$f"
+  awk -v g="$g" -v k="$2" -v v="$3" '{ print } $0 == g { print k "=" v }' "$f" >"$f.new" && mv "$f.new" "$f"
 }
 
 # ---- pretend services
@@ -267,6 +289,15 @@ stop() {
   log "stopped $(basename "$REC_CLIP")"
   REC_PID=''
 }
+# mark TEXT [WINDOW]: notes TEXT at this moment of the recording (and the window's place), into
+# NAME.marks.json beside it: captions, chapters, or timing for a page built around the clip.
+mark() {
+  [[ -n ${REC_PID:-} ]] || { log "mark: nothing is recording"; return 1; }
+  local t rect=null x y w h
+  t=$(awk -v n="$(date +%s%N)" -v s="$REC_START" 'BEGIN { printf "%.3f", (n - s) / 1e9 }')
+  if [[ -n ${2:-} ]] && read -r x y w h < <(window_rect "$2"); then rect="[$x,$y,$w,$h]"; fi
+  jq -cn --arg text "$1" --argjson t "$t" --argjson rect "$rect" '{t: $t, text: $text, rect: $rect}' >>"$REC_CLIP.marks"
+}
 # still NAME [where]: a PNG picture, saved with the recordings.
 still() {
   local name=$1
@@ -297,16 +328,39 @@ _vnc() { vncdo -s "127.0.0.1::$(_vnc_port)" "$@"; }
 _pos() { cat "$WORK/state/pointer" 2>/dev/null || echo "$((SCREEN_W / 2)) $((SCREEN_H / 2))"; }
 # move X Y: puts the pointer at X Y (logical pixels).
 move() { _vnc move $(($1 * ${scale:-2})) $(($2 * ${scale:-2})) && echo "$1 $2" >"$WORK/state/pointer"; }
-# glide X Y [SECONDS]: moves the pointer there smoothly (default 0.4 s), eased.
-glide() {
+_path() { # vncdo moves from the pointer to X Y over SECONDS, eased
   local x0 y0
   read -r x0 y0 < <(_pos)
-  # shellcheck disable=SC2046
-  _vnc $(awk -v t="${3:-0.4}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" 'BEGIN {
+  awk -v t="${3:-0.4}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" 'BEGIN {
     n = int(t * 60); if (n < 2) n = 2
     for (i = 1; i <= n; i++) { u = i / n; e = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ^ 2 / 2
-      printf "move %d %d pause 0.016 ", (a + (c - a) * e) * s, (b + (d - b) * e) * s } }') &&
-    echo "$1 $2" >"$WORK/state/pointer"
+      printf "move %d %d pause 0.016 ", (a + (c - a) * e) * s, (b + (d - b) * e) * s } }'
+}
+# glide X Y [SECONDS]: moves the pointer there smoothly (default 0.4 s), eased.
+glide() {
+  # shellcheck disable=SC2046
+  _vnc $(_path "$@") && echo "$1 $2" >"$WORK/state/pointer"
+}
+# drag X Y [X Y...] [SECONDS]: with the left button held, moves through the points on a smooth
+# curve, SECONDS for each stretch (default 0.4): to draw, select or move things.
+drag() {
+  local pts=() x0 y0
+  read -r x0 y0 < <(_pos)
+  pts=("$x0" "$y0" "$@")
+  local t=0.4
+  ((${#pts[@]} % 2)) && t=${pts[-1]} && unset 'pts[-1]'
+  # shellcheck disable=SC2046
+  _vnc mousedown 1 $(printf '%s\n' "${pts[@]}" | awk -v t="$t" -v s="${scale:-2}" '
+    { p[n++] = $1 } END {
+      m = n / 2; k = int(t * 60); if (k < 2) k = 2
+      for (i = 0; i < m - 1; i++) for (j = 1; j <= k; j++) {
+        u = j / k
+        for (c = 0; c < 2; c++) { # Catmull-Rom through the points
+          a = p[2 * (i > 0 ? i - 1 : i) + c]; b = p[2 * i + c]; d = p[2 * (i + 1) + c]; e = p[2 * (i + 2 < m ? i + 2 : i + 1) + c]
+          q[c] = 0.5 * (2 * b + (-a + d) * u + (2 * a - 5 * b + 4 * d - e) * u * u + (-a + 3 * b - 3 * d + e) * u * u * u)
+        }
+        printf "move %d %d pause 0.016 ", q[0] * s, q[1] * s
+      } }') mouseup 1 && echo "${pts[-2]} ${pts[-1]}" >"$WORK/state/pointer"
 }
 # click [BUTTON]: 1 left (default), 2 middle, 3 right.
 click() { _vnc mousedown "${1:-1}" pause 0.08 mouseup "${1:-1}"; }
@@ -353,7 +407,7 @@ _failed() {
   echo "failed $1: line $2: $3"
   grim -s 0.5 "$WORK/peek/failed-$1.png" # what the screen showed, in ~/.cache/demoshot/last
   [[ -n ${REC_PID:-} ]] && _kill_rec
-  rm -f "${REC_CLIP:-/nonexistent}".{mkv,meta.part}
+  rm -f "${REC_CLIP:-/nonexistent}".{mkv,meta.part,marks}
   exit 1
 }
 for s in "$@"; do
