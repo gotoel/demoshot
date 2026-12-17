@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>demoshot hero</title>
 <!-- The hero GIF's stage: the scene's code and the live recording of it, with a transition from
-     one to the other. Pick one with the hash: #hand #lines #dissolve #zoom #wipe #pullback.
+     one to the other. Pick one with the hash: #hand #lines #dissolve #zoom #wipe #pullback #final.
      The timeline starts on any key (demoshot presses one once it records), or with #...&auto. -->
 <style>
   :root { --ink: #ece8f6; --dim: #8d86a3; --accent: #b98cff; --glass: rgba(18, 15, 30, .78); }
@@ -37,7 +37,7 @@
          border-radius: 4px; pointer-events: none; }
   #scan { position: absolute; top: 0; bottom: 0; width: 3px; background: #fff; left: -10px;
           border-left: 2px solid #0d0b14; border-right: 2px solid #0d0b14; }
-  #page { position: absolute; inset: 0; background: #f6f5f9; opacity: 0; color: #1d1a26; }
+  #page { position: absolute; inset: 0 0 -120px; background: #f6f5f9; opacity: 0; color: #1d1a26; }
   #page .bar { height: 54px; border-bottom: 1px solid #e3e0ea; display: flex; align-items: center; padding: 0 28px;
                font: 700 17px Inter; gap: 10px; color: #3a3448; }
   #page .bar b { width: 22px; height: 22px; border-radius: 4px; background: #6c4fd8; }
@@ -60,7 +60,7 @@
 <script src="data.js"></script>
 <script>
 const [mode, ...flags] = location.hash.slice(1).split('&');
-const RATE = window.RATE || 1.25, MARKS = window.MARKS || [];
+const RATE = window.RATE || 1.4, MARKS = window.MARKS || [];
 const $ = s => document.querySelector(s), v = $('#v'), code = $('#code');
 v.src = window.CLIP; v.playbackRate = RATE;
 
@@ -76,6 +76,10 @@ code.innerHTML = '<div class="file">scenes.sh</div>' + lines.map((l, i) => `<spa
 const lineOf = i => $('#l' + (i + 2)); // mark i's line
 if (mode === 'hand' || mode === 'pullback') code.remove();
 else $('#clipbox').style.opacity = 0; // shown by the transition
+if (mode === 'lines' || mode === 'final') { // laid out from the first frame, so nothing jumps
+  Object.assign($('#clipbox').style, { transform: 'translate(430px, 140px) scale(.64)', borderRadius: '14px', boxShadow: '0 30px 80px rgba(0,0,0,.5)' });
+  code.style.cssText = 'left: 40px; top: 50%; transform: translateY(-50%); width: 380px; font-size: 17px; padding: 20px 22px;';
+}
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const anim = (el, kf, ms, ease = 'cubic-bezier(.2,.7,.2,1)', delay = 0) =>
@@ -109,12 +113,7 @@ const modes = {
   },
 
   // 2. Code on the left; each line flies out and becomes the window it opens.
-  async lines() {
-    $('#clipbox').style.transform = 'translate(430px, 140px) scale(.64)';
-    $('#clipbox').style.borderRadius = '14px';
-    $('#clipbox').style.boxShadow = '0 30px 80px rgba(0,0,0,.5)';
-    $('#clipbox').style.opacity = 0;
-    code.style.cssText = 'left: 40px; top: 50%; transform: translateY(-50%); width: 380px; font-size: 17px; padding: 20px 22px;';
+  async lines(end = ending) {
     await wait(900);
     anim($('#clipbox'), [{ opacity: 0, transform: 'translate(470px, 160px) scale(.6)' }, { opacity: 1, transform: 'translate(430px, 140px) scale(.64)' }], 700);
     await wait(500);
@@ -138,7 +137,27 @@ const modes = {
         { transform: `translate(${tx - a.left}px, ${ty - a.top}px)`, opacity: 0,
           outline: '2px solid #b98cff' }], 900).then(() => f.remove());
     });
-    await ending();
+    await end();
+  },
+
+  // 7. Lines, then the camera pulls back: the clip is the GIF on a project page.
+  async final() {
+    await modes.lines(async () => {
+      await new Promise(r => { const t = () => (v.ended || v.currentTime >= MARKS.at(-1).t + 1) ? r() : requestAnimationFrame(t); t(); });
+      const cb = $('#clipbox'), slot = $('#slot').getBoundingClientRect(), s = slot.width / 1280;
+      const from = getComputedStyle(cb).transform;
+      cb.getAnimations().forEach(a => a.cancel());
+      cb.style.opacity = 1; cb.style.transform = from;
+      anim(code, [{ opacity: 1, transform: 'translateY(-50%)' }, { opacity: 0, transform: 'translate(-40px, -50%)' }], 500);
+      anim($('#page'), [{ opacity: 0 }, { opacity: 1 }], 600, 'ease', 250);
+      setTimeout(() => (document.documentElement.style.background = '#f6f5f9'), 900);
+      await anim(cb, [{ transform: from, borderRadius: '14px' },
+        { transform: `translate(${slot.left}px, ${slot.top}px) scale(${s})`, borderRadius: `${6 / s}px`, boxShadow: '0 0 0 rgba(0,0,0,0)' }],
+        1300, 'cubic-bezier(.6,0,.2,1)');
+      await wait(400);
+      anim(document.body, [{ transform: 'none' }, { transform: 'translateY(-60px)' }], 1200, 'cubic-bezier(.4,0,.2,1)');
+      await wait(2600);
+    });
   },
 
   // 3. The code bursts into sparks and the live desktop is underneath.
