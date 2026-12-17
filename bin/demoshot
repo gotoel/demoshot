@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# demoshot: records demos of Linux apps on a hidden Wayland desktop.
+#
+#   demoshot [options] SCENES_FILE [scene ...]
+#
+# SCENES_FILE is a bash file of settings and scene_* functions (see the README). With no scene
+# names, every scene in the file runs, in file order.
+set -euo pipefail
+
+DEMOSHOT_LIB=${DEMOSHOT_LIB:-$(cd "$(dirname "$(readlink -f "$0")")/../lib" && pwd)}
+export DEMOSHOT_LIB
+VERSION=0.1.0
+
+usage() {
+  cat <<'EOF'
+Usage: demoshot [options] SCENES_FILE [scene ...]
+
+Options:
+  -o, --out DIR      where recordings go (default: ./demoshot-out)
+      --keep DIR     keep the work folder (raw clips, logs) in DIR
+      --list         list the file's scenes and exit
+      --cpus N       use at most N CPU cores (default: all, at lowest priority)
+      --timeout S    give up after S seconds (default: 600)
+      --check        record nothing to the out folder; only make contact sheets
+  -h, --help         this help
+  -V, --version      print the version
+
+Logs, contact sheets and check stills of the last run: ~/.cache/demoshot/last/
+EOF
+}
+
+out=$PWD/demoshot-out keep='' list=0 cpus='' timeout=600 check=0
+args=()
+while (($#)); do
+  case $1 in
+    -o | --out) out=$(realpath -m "$2") && shift ;;
+    --keep) keep=$(realpath -m "$2") && shift ;;
+    --list) list=1 ;;
+    --cpus) cpus=$2 && shift ;;
+    --timeout) timeout=$2 && shift ;;
+    --check) check=1 ;;
+    -h | --help) usage && exit ;;
+    -V | --version) echo "demoshot $VERSION" && exit ;;
+    --) shift && args+=("$@") && break ;;
+    -*) echo "demoshot: unknown option $1" >&2 && exit 2 ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+((${#args[@]})) || { usage >&2; exit 2; }
+file=$(realpath "${args[0]}")
+[[ -f $file ]] || { echo "demoshot: no such file: ${args[0]}" >&2; exit 2; }
+scenes=("${args[@]:1}")
+
+# Scenes in the order the file defines them.
+all_scenes=$(grep -oE '^[[:space:]]*(function[[:space:]]+)?scene_[A-Za-z0-9_]+' "$file" | sed -E 's/.*scene_//')
+if ((list)); then echo "$all_scenes"; exit; fi
+if ((${#scenes[@]} == 0)); then mapfile -t scenes <<<"$all_scenes"; fi
+for s in "${scenes[@]}"; do
+  grep -qx "$s" <<<"$all_scenes" || { echo "demoshot: no scene_$s in $file" >&2; exit 2; }
+done
+
+# Settings: the file's top level only sets these and defines functions.
+screen=1280x720 scale=2 backdrop=aurora seed=4 cursor=0 xwayland=0
+fonts=()
+# shellcheck disable=SC1090
+eval "$(cd "$(dirname "$file")" && source "$file" >/dev/null 2>&1; declare -p screen scale backdrop seed cursor xwayland fonts 2>/dev/null)"
+sw=${screen%x*} sh=${screen#*x}
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/demoshot
+last=$cache/last
+rm -rf "$last" && mkdir -p "$last" "$cache/backdrops" "$cache/fontconfig"
+if [[ -n $keep ]]; then work=$keep && rm -rf "$work" && mkdir -p "$work"; else
+  work=$(mktemp -d -t demoshot.XXXXXX)
+  trap 'rm -rf "$work"' EXIT
+fi
+mkdir -p "$work/clips" "$work/logs" "$out"
+((check)) && out=$last
+start=$(date +%s.%N)
+
+# The backdrop, cached: making one takes a second.
+if [[ -f $backdrop ]]; then wall=$(realpath "$backdrop"); else
+  wall=$cache/backdrops/$backdrop-$seed-$((sw * scale))x$((sh * scale)).png
+  [[ -f $wall ]] || python3 -I "$DEMOSHOT_LIB/backdrop.py" "$backdrop" "$seed" $((sw * scale)) $((sh * scale)) "$wall"
+fi
+
+# Only these fonts, so text looks the same on every machine.
+{
+  echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
+  for d in "${fonts[@]}" ${DEMOSHOT_FONTS:-}; do echo "<dir>$(realpath -m "$d")</dir>"; done
+  echo "<cachedir>$cache/fontconfig</cachedir>"
+  [[ -n ${DEMOSHOT_FONTCONF:-} ]] && echo "<include ignore_missing=\"yes\">$DEMOSHOT_FONTCONF</include>"
+  echo '</fontconfig>'
+} >"$work/fonts.conf"
+
+{
+  echo "output HEADLESS-1 resolution $((sw * scale))x$((sh * scale)) scale $scale bg $wall fill"
+  echo "default_border none"
+  echo "focus_follows_mouse no"
+  echo "for_window [all] floating enable"
+  ((cursor)) || echo "seat seat0 hide_cursor 1"
+  ((xwayland)) || echo "xwayland disable"
+  printf 'exec bash %q --inside %q %q' "$DEMOSHOT_LIB/stage.sh" "$work" "$file"
+  printf ' %q' "${scenes[@]}"
+  echo
+} >"$work/sway.conf"
+
+# Low priority always; on fewer cores when asked: the user may be playing a game meanwhile.
+run=(nice -n 19)
+if [[ -n $cpus ]]; then
+  n=$(nproc --all)
+  run=(taskset -c "$((n > cpus ? n - cpus : 0))-$((n - 1))" "${run[@]}")
+fi
+export FONTCONFIG_FILE=$work/fonts.conf DEMOSHOT_RUN="${run[*]}"
+DBUS_CONF=$(dirname "$(readlink -f "$(command -v dbus-daemon)")")/../share/dbus-1/session.conf
+export DBUS_CONF
+unset WAYLAND_DISPLAY DISPLAY SWAYSOCK I3SOCK
+status=0
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_CURRENT_DESKTOP=demoshot \
+  timeout -k 10 "$timeout" "${run[@]}" \
+  dbus-run-session --config-file="$DBUS_CONF" -- sway -c "$work/sway.conf" >"$work/logs/sway.log" 2>&1 || status=$?
+
+cp "$work/logs/"*.log "$last/" 2>/dev/null || true
+if ((status == 124)); then echo "demoshot: timed out after ${timeout}s; logs in $last" >&2; fi
+if ! grep -q '^done$' "$work/logs/stage.log" 2>/dev/null; then
+  echo "demoshot: the stage stopped early; last lines of $last/stage.log:" >&2
+  tail -15 "$work/logs/stage.log" >&2 2>/dev/null || tail -15 "$work/logs/sway.log" >&2
+  exit 1
+fi
+
+failed=$(grep -c '^failed ' "$work/logs/stage.log" || true)
+for meta in "$work/clips"/*.meta; do
+  [[ -e $meta ]] || continue
+  CHECK=$check "${run[@]}" bash "$DEMOSHOT_LIB/encode.sh" "$meta" "$out" "$last"
+done
+for s in "$work/clips"/*.still.png; do
+  [[ -e $s ]] || continue
+  name=$(basename "$s" .still.png)
+  if ((check)); then cp "$s" "$last/$name.png"; else cp "$s" "$out/$name.png" && cp "$s" "$last/$name.png"; fi
+  printf '%-28s %8s  still\n' "$( ((check)) && echo "$last/$name.png" || echo "$out/$name.png")" "$(du -h "$s" | cut -f1)"
+done
+grep '^failed ' "$work/logs/stage.log" >&2 || true
+printf 'took %.0f s; contact sheets and logs: %s\n' "$(echo "$(date +%s.%N) - $start" | bc)" "$last"
+((failed == 0))

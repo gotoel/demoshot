@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Turns one raw clip into its formats, and a contact sheet for checking it.
+#   encode.sh CLIP.meta OUT_DIR SHEET_DIR      (CHECK=1: only the contact sheet)
+set -euo pipefail
+meta=$1 out=$2 sheets=$3
+name='' formats=gif fps=30 quality=90 geometry='' start=0 end=0
+# shellcheck disable=SC1090
+source "$meta"
+clip=${meta%.meta}.mkv
+[[ -s $clip ]] || { echo "failed $name: no frames were recorded" >&2; exit 1; }
+
+# The recorder only gets a frame when the screen changes, so the clip can end before `stop`
+# was called: hold the last frame for the rest.
+want=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.3f", (b - a) / 1e9 }')
+have=$(ffprobe -v error -select_streams v -show_entries packet=pts_time -of csv=p=0 "$clip" | sort -g | tail -1)
+pad=$(awk -v w="$want" -v h="${have:-0}" -v f="$fps" 'BEGIN { p = w - h - 1 / f; printf "%.3f", (p > 0 ? p : 0) }')
+vf="fps=$fps,tpad=stop_mode=clone:stop_duration=$pad"
+read -r w h < <(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0:s=x "$clip" | tr x ' ')
+
+size() { du -h "$1" | cut -f1; }
+report() { printf '%-28s %8s  %sx%s  %ss\n' "$1" "$(size "$1")" "$w" "$h" "$want"; }
+
+if [[ ${CHECK:-0} != 1 ]]; then
+  for f in ${formats//,/ }; do
+    o=$out/$name.$f
+    case $f in
+      gif)
+        # Full motion quality, or faint changes (a fade) leave stale pixels behind.
+        ffmpeg -v error -i "$clip" -vf "$vf" -pix_fmt yuv444p -color_range pc -f yuv4mpegpipe - |
+          gifski --quiet --fps "$fps" --quality "$quality" --motion-quality 100 -o "$o" - ;;
+      mp4)
+        ffmpeg -v error -y -i "$clip" -vf "$vf,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -preset slow \
+          -crf "$((51 - quality * 33 / 100))" -pix_fmt yuv420p -movflags +faststart -an "$o" ;;
+      webm)
+        ffmpeg -v error -y -i "$clip" -vf "$vf" -c:v libvpx-vp9 -b:v 0 -crf "$((63 - quality * 40 / 100))" \
+          -row-mt 1 -cpu-used 4 -pix_fmt yuv420p -an "$o" ;;
+      *) echo "failed $name: unknown format $f" >&2; exit 1 ;;
+    esac
+    report "$o"
+  done
+fi
+
+# Contact sheet: 8 frames spread over the clip, small, in a 4x2 grid, for a quick look.
+n=8
+ffmpeg -v error -y -i "$clip" -vf "$vf,fps=$n/$(awk -v d="$want" 'BEGIN { print (d > 0.1 ? d : 0.1) }'),scale=480:-2,tile=4x2:padding=6:color=0x202020" \
+  -frames:v 1 -q:v 4 "$sheets/$name.sheet.jpg"
+[[ ${CHECK:-0} == 1 ]] && report "$sheets/$name.sheet.jpg"
+exit 0
