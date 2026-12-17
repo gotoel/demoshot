@@ -75,7 +75,7 @@
 <script src="data.js"></script>
 <script>
 const [mode, ...flags] = location.hash.slice(1).split('&');
-const RATE = window.RATE || 1.4, MARKS = window.MARKS || [];
+const RATE = window.RATE || 2, MARKS = window.MARKS || [];
 const $ = s => document.querySelector(s), v = $('#v'), code = $('#code');
 v.src = window.CLIP; v.playbackRate = RATE;
 
@@ -130,9 +130,8 @@ const modes = {
 
   // 2. Code on the left; each line flies out and becomes the window it opens.
   async lines(end = ending) {
-    await wait(900);
-    anim($('#clipbox'), [{ opacity: 0, transform: 'translate(470px, 160px) scale(.6)' }, { opacity: 1, transform: 'translate(430px, 140px) scale(.64)' }], 700);
-    await wait(500);
+    await wait(300); // a moment of standby
+    anim($('#clipbox'), [{ opacity: 0, transform: 'translate(470px, 160px) scale(.6)' }, { opacity: 1, transform: 'translate(430px, 140px) scale(.64)' }], 200);
     v.play();
     $('#l1').classList.add('on');
     $('#hud').classList.add('rec'); $('#recword').textContent = 'REC';
@@ -166,7 +165,7 @@ const modes = {
   // 7. Lines, then the camera pulls back: the clip is the GIF on a project page.
   async final() {
     await modes.lines(async () => {
-      await new Promise(r => { const t = () => (v.ended || v.currentTime >= MARKS.at(-1).t + 1) ? r() : requestAnimationFrame(t); t(); });
+      await new Promise(r => { const t = () => (v.ended || v.currentTime >= MARKS.at(-1).t + .8) ? r() : requestAnimationFrame(t); t(); });
       const cb = $('#clipbox'), slot = $('#slot').getBoundingClientRect(), s = slot.width / 1280;
       const from = getComputedStyle(cb).transform;
       document.querySelectorAll('.ln.on').forEach(e => { e.classList.remove('on'); e.classList.add('done'); });
@@ -186,7 +185,7 @@ const modes = {
         1300, 'cubic-bezier(.6,0,.2,1)');
       await wait(400);
       anim(document.body, [{ transform: 'none' }, { transform: 'translateY(-60px)' }], 1200, 'cubic-bezier(.4,0,.2,1)');
-      await wait(4200);
+      await wait(3600);
     });
   },
 

@@ -6,7 +6,7 @@ quality=95
 
 ipc() { notchd ipc call notch "$@"; }
 # step ARGS...: one ipc call, written down as a mark for the stage to show
-step() { mark "ipc $*"; ipc "$@"; sleep "${pause:-1.5}"; }
+step() { mark "ipc $*"; ipc "$@"; sleep "${pause:-1}"; }
 
 setup() {
   fake_player spotify
@@ -35,15 +35,15 @@ KDE
 
 scene_notch() {
   record notch --top 640 360
-  sleep 1
+  sleep 0.6
   step size medium
   step colour album
   step style outline
-  pause=2.6 step view open
+  pause=2 step view open
   mark 'player spotify Next'
   player spotify Next
-  sleep 2.2
+  sleep 1.6
   step view closed
-  pause=1.8 step style island
+  pause=1.3 step style island
   stop
 }

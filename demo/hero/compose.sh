@@ -21,8 +21,8 @@ open_stage() {
 take() { # take STYLE SECONDS
   offcamera open_stage "$1"
   record "$1"
-  sleep 0.3
-  key space
+  sleep 0.1
+  offcamera key space # the key takes about a second to arrive
   sleep "$2"
   stop
   close browser
@@ -34,4 +34,4 @@ scene_dissolve() { take dissolve 15; }
 scene_zoom() { take zoom 15; }
 scene_wipe() { take wipe 15; }
 scene_pullback() { take pullback 15; }
-scene_final() { take final 16; }
+scene_final() { take final 12; }
