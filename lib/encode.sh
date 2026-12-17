@@ -25,10 +25,14 @@ if ((${#zooms[@]})); then
         z0[i] = pz; x0[i] = px; y0[i] = py; pz = z[i]; px = x[i]; py = y[i] }
       ez = pz; ex = px; ey = py
       for (i = k - 1; i >= 0; i--) {
-        s = sprintf("((it-%.3f)/%.3f)", t[i], d[i]); s = sprintf("(%s*%s*(3-2*%s))", s, s, s)
-        ez = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f*pow(%.4f,%s),%s))", t[i], z0[i], t[i] + d[i], z0[i], z[i] / z0[i], s, ez)
-        ex = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f+%.4f*%s,%s))", t[i], x0[i], t[i] + d[i], x0[i], x[i] - x0[i], s, ex)
-        ey = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f+%.4f*%s,%s))", t[i], y0[i], t[i] + d[i], y0[i], y[i] - y0[i], s, ey)
+        u = sprintf("((it-%.3f)/%.3f)", t[i], d[i])
+        S = sprintf("(%s*%s*%s*(%s*(6*%s-15)+10))", u, u, u, u, u) # smootherstep
+        r = z[i] / z0[i]
+        # the centre moves with the zoom, so the camera closes in on its target in a straight line
+        W = (r > .999 && r < 1.001) ? S : sprintf("((1-pow(%.5f,-%s))/%.5f)", r, S, 1 - 1 / r)
+        ez = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f*pow(%.5f,%s),%s))", t[i], z0[i], t[i] + d[i], z0[i], r, S, ez)
+        ex = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f+%.4f*%s,%s))", t[i], x0[i], t[i] + d[i], x0[i], x[i] - x0[i], W, ex)
+        ey = sprintf("if(lt(it,%.3f),%.4f,if(lt(it,%.3f),%.4f+%.4f*%s,%s))", t[i], y0[i], t[i] + d[i], y0[i], y[i] - y0[i], W, ey)
       }
       print ez, ex, ey }')
   vf+=",zoompan=z='$zz':x='max(0,min(iw-iw/zoom,($zx)*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,($zy)*ih-ih/zoom/2))':d=1:s=${w}x$h:fps=$fps"
@@ -58,8 +62,24 @@ report() { printf '%-22s %5s  %sx%s  %.1fs\n' "$(pretty "$1")" "$(size "$1")" "$
 if [[ ${CHECK:-0} != 1 ]]; then
   # Marks, on the clip's own clock (offcamera cuts moved them earlier).
   if [[ -f ${meta%.meta}.marks ]]; then
+    # A mark's place, from the screen to where it shows in the picture (after the camera).
+    gxy=${geometry%% *} gwh=${geometry#* }
+    placed=$(jq -r '[.t, (.rect // [-1, -1, 0, 0])[]] | @tsv' "${meta%.meta}.marks" | awk -v zs="${zooms[*]}" \
+      -v gx="${gxy%,*}" -v gy="${gxy#*,}" -v gw="${gwh%x*}" -v gh="${gwh#*x}" '
+      function cam(T,   i, u, S, r, W) { cz = 1; cx = .5; cy = .5
+        for (i = 0; i < k; i++) { if (T < t[i]) break
+          u = (T - t[i]) / d[i]; if (u > 1) u = 1; S = u * u * u * (u * (6 * u - 15) + 10); r = z[i] / cz
+          W = (r > .999 && r < 1.001) ? S : (1 - r ^ -S) / (1 - 1 / r)
+          nx = cx + (x[i] - cx) * W; ny = cy + (y[i] - cy) * W; cz = cz * r ^ S; cx = nx; cy = ny } }
+      BEGIN { k = split(zs, v, " ") / 5
+        for (i = 0; i < k; i++) { t[i] = v[5*i+1]; d[i] = v[5*i+2]; z[i] = v[5*i+3]; x[i] = v[5*i+4]; y[i] = v[5*i+5] } }
+      { if ($2 < 0) { print "null"; next }
+        cam($1); vw = 1 / cz; vx = cx - vw / 2; vy = cy - vw / 2
+        if (vx < 0) vx = 0; if (vx > 1 - vw) vx = 1 - vw; if (vy < 0) vy = 0; if (vy > 1 - vw) vy = 1 - vw
+        printf "[%d,%d,%d,%d]\n", (($2 - gx) / gw - vx) / vw * gw, (($3 - gy) / gh - vy) / vw * gh, $4 * cz, $5 * cz }')
     jq -s --argjson sk "$(printf '%s\n' "${skips[@]}" | jq -sc '[range(0; length; 2) as $i | [.[$i] / 1e9, .[$i + 1] / 1e9]]')" \
-      'map(.t as $t | .t = ($t - ([$sk[] | select(.[1] <= $t) | .[1] - .[0]] | add // 0)))' \
+      --argjson pl "$(jq -sc . <<<"$placed")" \
+      'to_entries | map(.value + {rect: $pl[.key]}) | map(.t as $t | .t = ($t - ([$sk[] | select(.[1] <= $t) | .[1] - .[0]] | add // 0)))' \
       "${meta%.meta}.marks" >"$out/$name.marks.json"
   fi
   for f in ${formats//,/ }; do

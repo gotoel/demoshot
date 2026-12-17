@@ -146,19 +146,21 @@ font folders to use.
 ### Close-ups
 
 `zoom` moves the camera while recording; it is applied when the clip is encoded, so it costs
-nothing while filming. Recordings are `scale` times the screen's pixels, so set `width` to the
-recorded area's size and a close-up up to that factor stays sharp:
+nothing while filming. The camera eases in and out (1.2 s by default) and leaves a third of room
+around what it closes in on. Recordings are `scale` times the screen's pixels, so set `width` to
+the recorded area's size and a close-up up to that factor stays sharp. examples/form.sh:
 
 ```bash
-width=960
+width=1120
 scene_form() {
-  record form --center 960 540
-  glide 600 377 && click
-  zoom 640 377 2.2           # in on the field
-  write 'sam@example.com'
-  zoom out                   # back out for the click
-  glide 660 432 && click
+  record form --center 1120 630
+  pick name                       # glide && click, by name
+  write 'aurora-site'
+  zoom --rect 371 298 538 150     # in on the plans and settings
+  pick pro
+  pick backups
+  zoom out                        # back out for the button
+  pick create
   sleep 1 && stop
 }
 ```
-

@@ -44,11 +44,11 @@
   #hud b:nth-of-type(2) { right: 12px; top: 12px; border-width: 2px 2px 0 0; }
   #hud b:nth-of-type(3) { left: 12px; bottom: 12px; border-width: 0 0 2px 2px; }
   #hud b:nth-of-type(4) { right: 12px; bottom: 12px; border-width: 0 2px 2px 0; }
-  #hud .st { position: absolute; left: 44px; bottom: 26px; display: flex; gap: 8px; align-items: center;
+  #hud .st { position: absolute; left: 12px; bottom: -44px; display: flex; gap: 8px; align-items: center;
              background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 4px; }
   #hud .st i { width: 12px; height: 12px; border-radius: 50%; background: #8a8496; }
   #hud.rec .st i { background: #ff3b45; animation: blink 1s steps(1) infinite; }
-  #hud .fmt { position: absolute; right: 44px; bottom: 26px; color: rgba(255,255,255,.8);
+  #hud .fmt { position: absolute; right: 12px; bottom: -44px; color: rgba(255,255,255,.8);
               background: rgba(0,0,0,.55); padding: 4px 10px; border-radius: 4px; }
   @keyframes blink { 50% { opacity: 0; } }
   #page { position: absolute; inset: 0 0 -120px; background: #f6f5f9; opacity: 0; color: #1d1a26; }
@@ -68,7 +68,7 @@
   <div class="tag">Scripted GIFs and videos of Linux apps.</div><div class="slot" id="slot"></div>
   <pre>nix run github:gotoel/demoshot -- scenes.sh</pre></div></div>
 <div class="card" id="code"></div>
-<div id="hud"><b></b><b></b><b></b><b></b><div class="st"><i></i><span id="recword">STANDBY</span><span id="tc">00:00.00</span></div><div class="fmt">2560×1440 · 50 fps</div></div>
+<div id="hud"><b></b><b></b><b></b><b></b><div class="st"><i></i><span id="recword">STANDBY</span><span id="tc">00:00.00</span></div><div class="fmt" id="fmt">2560×1440 · 50 fps</div></div>
 <div id="pill"><i></i><span id="pilltext"></span></div>
 <div id="end"><h1>demoshot</h1><p>Scripted GIFs and videos of Linux apps.</p>
   <code>demoshot scenes.sh</code></div>
@@ -91,7 +91,8 @@ code.innerHTML = '<div class="file">scenes.sh</div>' + lines.map((l, i) => `<spa
 const lineOf = i => $('#l' + (i + 2)); // mark i's line
 if (mode === 'hand' || mode === 'pullback') code.remove();
 else $('#clipbox').style.opacity = 0; // shown by the transition
-if (mode === 'lines' || mode === 'final') { // laid out from the first frame, so nothing jumps
+if (window.FMT) $('#fmt').textContent = window.FMT;
+if (mode === 'lines' || mode === 'final' || mode === 'hold') { // laid out from the first frame, so nothing jumps
   $('#hud').style.opacity = 1;
   Object.assign($('#clipbox').style, { transform: 'translate(430px, 140px) scale(.64)', borderRadius: '14px', boxShadow: '0 30px 80px rgba(0,0,0,.5)' });
   code.style.cssText = 'left: 40px; top: 50%; transform: translateY(-50%); width: 380px; font-size: 17px; padding: 20px 22px;';
@@ -151,7 +152,7 @@ const modes = {
       f.className = 'fly'; f.innerHTML = ln.innerHTML; f.style.fontSize = '17px';
       f.style.left = a.left + 'px'; f.style.top = a.top + 'px';
       document.body.appendChild(f);
-      const tx = 430 + x * s, ty = 140 + y * s;
+      const tx = 430 + (x + w / 2) * s - f.offsetWidth / 2, ty = 140 + (y + h / 2) * s - f.offsetHeight / 2; // lands on the spot
       anim(f, [
         { transform: 'translate(0,0)', opacity: 1, boxShadow: '0 0 0 0 rgba(185,140,255,0)' },
         { transform: `translate(${tx - a.left}px, ${ty - a.top}px)`, opacity: 1, offset: .75,
@@ -160,6 +161,17 @@ const modes = {
           outline: '2px solid #b98cff' }], 500, 'cubic-bezier(.3,.8,.3,1)').then(() => f.remove());
     });
     await end();
+  },
+
+  // 8. Lines, then a moment on the result.
+  async hold() {
+    await modes.lines(async () => {
+      await clipEnd();
+      document.querySelectorAll('.ln.on').forEach(e => { e.classList.remove('on'); e.classList.add('done'); });
+      $('#l' + (lines.length - 2)).classList.add('on');
+      $('#hud').classList.remove('rec'); $('#recword').textContent = 'SAVED';
+      await wait(1800);
+    });
   },
 
   // 7. Lines, then the camera pulls back: the clip is the GIF on a project page.

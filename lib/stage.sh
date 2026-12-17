@@ -262,25 +262,30 @@ record() {
   echo "start=$REC_START" >>"$REC_CLIP.meta.part"
   log "recording $name at $g"
 }
-# zoom NAME [SECONDS]          the camera moves in on window NAME, filling the picture
-# zoom X Y [FACTOR] [SECONDS]   ...on the screen point X Y, FACTOR times closer (default 2)
-# zoom out [SECONDS]            ...and back to the whole picture
-# The move is eased and takes SECONDS (default 0.6); zoom waits for it. Recordings are scale
-# times sharper than the screen: with the width setting at the screen size, a close-up up to
-# that factor stays sharp.
+# zoom NAME [SECONDS]              the camera moves in on window NAME
+# zoom --rect X Y W H [SECONDS]    ...on a part of the screen, with some room around it
+# zoom X Y [FACTOR] [SECONDS]      ...on the screen point X Y, FACTOR times closer (default 2)
+# zoom out [SECONDS]               ...and back to the whole picture
+# The camera eases in and out over SECONDS (default 1.2) and closes in on its target in a
+# straight line, like a lens; zoom waits for it. Recordings are scale times the screen's pixels:
+# with the width setting at the recorded size, a close-up up to that factor stays sharp.
 zoom() {
   [[ -n ${REC_CLIP:-} && -f $REC_CLIP.meta.part ]] || { log "zoom: not recording"; return 1; }
   local gx gy gw gh r f cx cy d x y w h
   gx=${REC_GEOM%%,*} r=${REC_GEOM#*,}
   gy=${r%% *} r=${r#* } gw=${r%x*} gh=${r#*x}
+  _fit() { # how close, for an area W H with a third of room around it
+    awk -v a="$gw" -v b="$gh" -v w="$1" -v h="$2" 'BEGIN { z = a / (w * 1.3); if (b / (h * 1.3) < z) z = b / (h * 1.3); printf "%.3f", (z < 1 ? 1 : z > 4 ? 4 : z) }'
+  }
   if [[ $1 == out ]]; then
-    f=1 cx=$((gx + gw / 2)) cy=$((gy + gh / 2)) d=${2:-0.6}
+    f=1 cx=$((gx + gw / 2)) cy=$((gy + gh / 2)) d=${2:-1.2}
+  elif [[ $1 == --rect ]]; then
+    f=$(_fit "$4" "$5") cx=$(($2 + $4 / 2)) cy=$(($3 + $5 / 2)) d=${6:-1.2}
   elif [[ $1 =~ ^[0-9]+$ ]]; then
-    f=${3:-2} cx=$1 cy=$2 d=${4:-0.6}
+    f=${3:-2} cx=$1 cy=$2 d=${4:-1.2}
   else
     read -r x y w h < <(window_rect "$1") || { log "zoom: no window $1"; return 1; }
-    f=$(awk -v a="$gw" -v b="$gh" -v w="$w" -v h="$h" 'BEGIN { z = a / (w + 48); if (b / (h + 48) < z) z = b / (h + 48); printf "%.3f", (z < 1 ? 1 : z > 4 ? 4 : z) }')
-    cx=$((x + w / 2)) cy=$((y + h / 2)) d=${2:-0.6}
+    f=$(_fit "$w" "$h") cx=$((x + w / 2)) cy=$((y + h / 2)) d=${2:-1.2}
   fi
   # When, how long, how close, and the centre as a share of the picture.
   awk -v n="$(date +%s%N)" -v s="$REC_START" -v d="$d" -v f="$f" -v x="$cx" -v y="$cy" -v gx="$gx" -v gy="$gy" -v gw="$gw" -v gh="$gh" \
@@ -314,13 +319,14 @@ stop() {
   log "stopped $(basename "$REC_CLIP")"
   REC_PID=''
 }
-# mark TEXT [WINDOW]: notes TEXT at this moment of the recording (and the window's place), into
+# mark TEXT [WINDOW | X Y [W H]]: notes TEXT at this moment of the recording (and the window's place), into
 # NAME.marks.json beside it: captions, chapters, or timing for a page built around the clip.
 mark() {
   [[ -n ${REC_PID:-} ]] || { log "mark: nothing is recording"; return 1; }
   local t rect=null x y w h
   t=$(awk -v n="$(date +%s%N)" -v s="$REC_START" 'BEGIN { printf "%.3f", (n - s) / 1e9 }')
-  if [[ -n ${2:-} ]] && read -r x y w h < <(window_rect "$2"); then rect="[$x,$y,$w,$h]"; fi
+  if [[ ${2:-} =~ ^[0-9]+$ ]]; then rect="[$2,$3,${4:-0},${5:-0}]"
+  elif [[ -n ${2:-} ]] && read -r x y w h < <(window_rect "$2"); then rect="[$x,$y,$w,$h]"; fi
   jq -cn --arg text "$1" --argjson t "$t" --argjson rect "$rect" '{t: $t, text: $text, rect: $rect}' >>"$REC_CLIP.marks"
 }
 # still NAME [where]: a PNG picture, saved with the recordings.
@@ -356,33 +362,36 @@ move() { _vnc move $(($1 * ${scale:-2})) $(($2 * ${scale:-2})) && echo "$1 $2" >
 _path() { # vncdo moves from the pointer to X Y over SECONDS, the way a hand moves a mouse
   local x0 y0
   read -r x0 y0 < <(_pos)
-  awk -v t="${3:-0.5}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" '
+  awk -v t="${3:-}" -v a="$x0" -v b="$y0" -v c="$1" -v d="$2" -v s="${scale:-2}" '
   function mv(x, y) { printf "move %d %d pause 0.016 ", x * s, y * s }
   BEGIN {
     dx = c - a; dy = d - b; L = sqrt(dx * dx + dy * dy)
     if (L < 4) { mv(c, d); exit }
+    if (t == "") { t = .55 + L / 900; if (t > 1.3) t = 1.3 } # longer moves take longer, as by hand
     srand(a * 7 + b * 13 + c * 17 + d * 19) # the same motion on every run
     ux = dx / L; uy = dy / L
     # A slight arc to one side, its bend early in the move.
     bend = (rand() < .5 ? -1 : 1) * L * (.06 + .06 * rand())
     cx = a + dx * .4 - uy * bend; cy = b + dy * .4 + ux * bend
     # Past the target by a few pixels, then back.
-    o = (L < 60 ? L * .04 : 3 + 3 * rand()); ex = c + ux * o; ey = d + uy * o
-    n = int(t * .82 * 60); if (n < 3) n = 3
+    o = (L < 60 ? L * .03 : 2 + 2 * rand()); ex = c + ux * o; ey = d + uy * o
+    n = int(t * .85 * 60); if (n < 3) n = 3
     for (i = 1; i <= n; i++) {
-      u = i / n; e = 1 - (1 - u) ^ 2.4 # quick start, long slow end
+      u = i / n
+      e = .5 * (1 - (1 - u) ^ 3) + .5 * u * u * u * (u * (6 * u - 15) + 10) # gentle start, long slow end
       j = (1 - e) * .8                 # a small tremor that dies down near the target
       x = (1 - e) ^ 2 * a + 2 * (1 - e) * e * cx + e * e * ex + (rand() - .5) * j
       y = (1 - e) ^ 2 * b + 2 * (1 - e) * e * cy + e * e * ey + (rand() - .5) * j
       mv(x, y)
     }
-    m = int(t * .18 * 60) + 4
+    m = int(t * .2 * 60) + 6
     for (i = 1; i <= m; i++) { u = i / m; e = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ^ 2 / 2; mv(ex + (c - ex) * e, ey + (d - ey) * e) }
     printf "pause 0.12 " # a beat before whatever comes next, as a person would
   }'
 }
-# glide X Y [SECONDS]: moves the pointer there like a hand would (default 0.5 s): a slight arc,
-# fast then slowing down, a few pixels past and back. The same on every run.
+# glide X Y [SECONDS]: moves the pointer there like a hand would: a slight arc, easing in and
+# slowing down, a few pixels past and back. Takes longer for longer moves unless SECONDS is
+# given. The same on every run.
 glide() {
   # shellcheck disable=SC2046
   _vnc $(_path "$@") && echo "$1 $2" >"$WORK/state/pointer"
