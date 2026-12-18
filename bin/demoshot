@@ -61,6 +61,7 @@ for s in "${scenes[@]}"; do
 done
 
 # Settings: the file's top level only sets these and defines functions.
+# shellcheck disable=SC2034 # read by the scenes and the encoder
 screen=1280x720 scale=2 backdrop=aurora seed=4 cursor=0 cursor_size=32 xwayland=0 width=
 fonts=()
 # shellcheck disable=SC1090

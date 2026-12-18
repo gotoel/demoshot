@@ -40,6 +40,7 @@ printf '%s\n' "PS1='\[\e[38;5;141m\]❯\[\e[0m\] '" 'HISTFILE=/dev/null' >"$WORK
 printf '#!/bin/sh\nexec bash --noprofile --rcfile %q "$@"\n' "$WORK/bin/bashrc" >"$WORK/bin/shell"
 chmod +x "$WORK/bin/shell"
 export SHELL=$WORK/bin/shell
+# shellcheck disable=SC2034 # read by the scenes and the encoder
 screen=1280x720 scale=2 fps=30 formats=gif quality=90 cursor=0
 
 # ---- running things
@@ -410,7 +411,7 @@ click() { _vnc mousedown "${1:-1}" pause 0.11 mouseup "${1:-1}"; }
 # dclick: a double click with the left button.
 dclick() { _vnc mousedown 1 pause 0.06 mouseup 1 pause 0.09 mousedown 1 pause 0.06 mouseup 1; }
 # scroll up|down [TIMES]
-scroll() { local b=4 i a=(); [[ $1 == down ]] && b=5; for ((i = 0; i < ${2:-1}; i++)); do a+=(click $b pause 0.05); done; _vnc "${a[@]}"; }
+scroll() { local b=4 i a=(); [[ $1 == down ]] && b=5; for ((i = 0; i < ${2:-1}; i++)); do a+=(click "$b" pause 0.05); done; _vnc "${a[@]}"; }
 # write TEXT [SECONDS_PER_KEY]: types TEXT like a person (default 0.06 s a key).
 write() {
   local a=() i c
@@ -439,6 +440,7 @@ covers_pid=$!
 
 finish() {
   [[ -f $WORK/state/pids ]] && xargs -r kill <"$WORK/state/pids" 2>/dev/null
+  # shellcheck disable=SC2046 # one job id each
   kill $(jobs -p) 2>/dev/null
   swaymsg exit >/dev/null 2>&1
 }
@@ -469,5 +471,5 @@ for s in "$@"; do
   )
 done
 declare -F teardown >/dev/null && teardown
-echo done
+echo 'done'
 finish

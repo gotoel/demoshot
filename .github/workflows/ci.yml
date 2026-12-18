@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: shellcheck
+        run: nix shell nixpkgs#shellcheck -c shellcheck -S warning bin/demoshot lib/*.sh
+      - name: Python
+        run: python3 -m py_compile lib/*.py lib/fakes/*.py
+      - name: Flake
+        run: nix flake check
+
+  record:
+    # Builds demoshot and records a real scene on the headless desktop: the whole pipeline.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Build
+        run: nix build
+      - name: Record demo/hello.sh
+        run: nix shell nixpkgs#foot -c ./result/bin/demoshot --timeout 300 -o out demo/hello.sh
+      - name: Check the GIF
+        run: test -s out/hello.gif
+      - name: Keep the recording and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hello
+          path: |
+            out/
+            ~/.cache/demoshot/last/
+          if-no-files-found: ignore

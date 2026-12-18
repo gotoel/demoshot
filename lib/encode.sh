@@ -54,6 +54,7 @@ fi
 size() { du -h "$1" | cut -f1; }
 pretty() { # a path as short as it reads: relative to where demoshot ran, or from ~
   local p=$1 here=${DEMOSHOT_PWD:-$PWD}
+  # shellcheck disable=SC2088 # a path to show, not to use
   if [[ $p == "$here"/* ]]; then p=${p#"$here"/}; elif [[ $p == "${DEMOSHOT_HOME:-$HOME}"/* ]]; then p="~/${p#"${DEMOSHOT_HOME:-$HOME}"/}"; fi
   echo "$p"
 }
