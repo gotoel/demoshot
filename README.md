@@ -1,5 +1,7 @@
 # demoshot
 
+[![CI](https://github.com/gotoel/demoshot/actions/workflows/ci.yml/badge.svg)](https://github.com/gotoel/demoshot/actions/workflows/ci.yml)
+
 Scripted demo GIFs and videos of Linux apps.
 
 <img src="docs/hero.gif" width="800" alt="A scene script drives the notchd notch on a hidden desktop while it records, then the recording appears as the GIF on a project page">
