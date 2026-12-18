@@ -1,7 +1,8 @@
 # Reference
 
-A scenes file is bash. Its top level sets [settings](#settings) and defines functions: `setup`
-(optional, runs once), `scene_NAME` (one per recording) and `teardown` (optional). Each scene runs
+Scenes are written in demoscript: plain bash plus demoshot's [helpers](#helpers). A demoscript file
+sets [settings](#settings) at its top level and defines functions: `setup` (optional, runs once),
+`scene_NAME` (one per recording) and `teardown` (optional). Each scene runs
 in its own subshell with `set -e`: the first failing command fails that scene, and the others still
 run.
 
@@ -11,7 +12,7 @@ Coordinates are logical pixels on a `screen`-sized desktop (1280x720 by default)
 ## Command
 
 ```
-demoshot [options] SCENES_FILE [scene ...]
+demoshot [options] DEMOSCRIPT [scene ...]
 ```
 
 | Option | |

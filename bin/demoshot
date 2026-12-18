@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # demoshot: records demos of Linux apps on a hidden Wayland desktop.
 #
-#   demoshot [options] SCENES_FILE [scene ...]
+#   demoshot [options] DEMOSCRIPT [scene ...]
 #
-# SCENES_FILE is a bash file of settings and scene_* functions (see the README). With no scene
+# DEMOSCRIPT is a bash file of settings and scene_* functions (see the README). With no scene
 # names, every scene in the file runs, in file order.
 set -euo pipefail
 
@@ -13,7 +13,7 @@ VERSION=0.1.0
 
 usage() {
   cat <<'EOF'
-Usage: demoshot [options] SCENES_FILE [scene ...]
+Usage: demoshot [options] DEMOSCRIPT [scene ...]
 
 Options:
   -o, --out DIR      where recordings go (default: ./demoshot-out)
