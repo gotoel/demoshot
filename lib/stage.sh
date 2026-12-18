@@ -10,6 +10,10 @@ exec >"$WORK/logs/stage.log" 2>&1
 cd "$(dirname "$file")" || exit 1
 t0=$(date +%s%N)
 log() { printf '[%6.2f] %s\n' "$(($(date +%s%N) - t0))e-9" "$*" >&2; }
+# However the stage ends (even a demoscript that fails while loading), close the desktop at once
+# instead of leaving it to the timeout.
+# shellcheck disable=SC2046 # one job id each
+trap 'kill $(jobs -p) 2>/dev/null; swaymsg exit >/dev/null 2>&1' EXIT
 
 read -r SCREEN_W SCREEN_H < <(swaymsg -t get_outputs | jq -r '.[0].rect | "\(.width) \(.height)"')
 export SCREEN_W SCREEN_H WORK

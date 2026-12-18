@@ -34,6 +34,11 @@ jobs:
         run: nix shell nixpkgs#foot -c ./result/bin/demoshot --timeout 300 -o out demo/hello.sh
       - name: Check the GIF
         run: test -s out/hello.gif
+      - name: A demoscript that fails while loading stops at once
+        run: |
+          printf ': "${NOPE:?NOPE is not set}"\nscene_x() { :; }\n' > broken.sh
+          if timeout 60 ./result/bin/demoshot --timeout 50 -o out-broken broken.sh; then exit 1; fi
+          grep -q 'NOPE is not set' ~/.cache/demoshot/last/stage.log
       - name: Keep the recording and logs
         if: always()
         uses: actions/upload-artifact@v7
