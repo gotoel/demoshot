@@ -8,22 +8,23 @@ media in pull requests. Full reference: docs/reference.md in the demoshot reposi
 ## Run it
 
 ```
-demoshot [--out DIR] [--check] SCENES_FILE [scene ...]   record (default out: ./demoshot-out)
-demoshot init [FILE]                                     starter scenes file + flake snippet
+demoshot [--out DIR] [--check] DEMOSCRIPT [scene ...]    record (default out: ./demoshot-out)
+demoshot init [FILE]                                     starter demoscript + flake snippet
 demoshot compare BEFORE AFTER [-o DIR]                   before/after media for a PR
 demoshot guide                                           this page
 ```
 
 Without it installed: `nix run github:gotoel/demoshot -- ARGS`. In a project that has a media
-app (look for `apps.media` in flake.nix, or a scenes file such as docs/demo/scenes.sh), use that:
+app (look for `apps.media` in flake.nix, or a demoscript such as docs/demo/scenes.sh), use that:
 `nix run .#media -- [--check] [--out DIR] [scene ...]`. It already knows the app and the out folder.
 
 Output: one line per file (`docs/hero.gif  1.3M  1280x840  7.0s`), then a line naming
 `~/.cache/demoshot/last`. Exit status is non-zero if any scene failed.
 
-## A scenes file
+## A demoscript
 
-Bash. Settings at the top, then functions. `setup` runs once, each `scene_NAME` makes NAME.gif.
+Scenes are written in demoscript: plain bash plus the helpers below. Settings at the top, then
+functions. `setup` runs once, each `scene_NAME` makes NAME.gif.
 It runs from its own folder, in a fresh home (`$HOME`, `$XDG_CONFIG_HOME` are empty and yours).
 
 ```bash
@@ -57,16 +58,20 @@ scene_open_menu() {
 | `sleep S` | let the viewer see it; timing in the clip is real time |
 | `settle [S]` | wait until the screen is still (pages, apps loading) |
 | `wait_for [-t S] WHAT CMD...` | wait until CMD succeeds (default 10 s) |
-| `glide X Y [S]`, `click [BTN]`, `scroll up\|down [N]` | pointer (set `cursor=1` to show it) |
+| `glide X Y [S]`, `click [BTN]`, `dclick`, `scroll up\|down [N]` | pointer (set `cursor=1` to show it); glide moves like a hand, on a curve |
+| `drag X Y [X Y...] [S]` | hold the left button through the points: draw, select, move |
 | `write TEXT`, `key KEY...` | type text; keys like `enter`, `tab`, `ctrl-a` |
 | `still NAME [where]` | a PNG saved with the recordings |
 | `peek NAME [where]` | a PNG for you to check a layout; only in ~/.cache/demoshot/last |
 | `offcamera CMD...` | run CMD and cut its time out of the clip |
+| `zoom X Y [F]`, `zoom --rect X Y W H`, `zoom out` | move the camera in on a spot or an area (applied at encode, free while filming) |
+| `mark TEXT [X Y [W H]]` | note a moment; written to NAME.marks.json for overlays and captions |
 
-Also: `launch NAME CMD` (background process, log in NAME.log), `wait_window NAME` (window by app
-id), `browser URL`, `backdrop PRESET`, `fake_player NAME` (MPRIS music player), `fake_upower`
-(batteries), `system_bus`. Settings: `backdrop`, `fps`, `quality`, `cursor`, `xwayland=1` for X11
-apps, `fonts=(dir ...)`. All in the reference.
+Also: `gset SCHEMA KEY VALUE` (app settings, GSettings), `launch NAME CMD` (background process,
+log in NAME.log), `wait_window NAME` (window by app id), `browser URL`, `backdrop PRESET`,
+`fake_player NAME` (MPRIS music player), `fake_upower` (batteries), `system_bus`. Settings:
+`backdrop`, `fps`, `quality`, `cursor`, `cursor_size`, `pointer_speed`, `pointer_arc`,
+`pointer_overshoot`, `xwayland=1` for X11 apps, `fonts=(dir ...)`. All in the reference.
 
 ## Check results without watching them
 

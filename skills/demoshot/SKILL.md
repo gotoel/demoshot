@@ -1,14 +1,14 @@
 ---
 name: demoshot
-description: Record scripted demos of a Linux app (GIF, MP4, PNG) on a hidden desktop with demoshot, for README media or before/after media in a pull request. Use when asked to make, update or compare screenshots, GIFs or demo videos of a Linux desktop or terminal app, or when a project has a demoshot scenes file or a `media` flake app.
+description: Record scripted demos of a Linux app (GIF, MP4, PNG) on a hidden desktop with demoshot, for README media or before/after media in a pull request. Use when asked to make, update or compare screenshots, GIFs or demo videos of a Linux desktop or terminal app, or when a project has a demoshot demoscript or a `media` flake app.
 ---
 
 # demoshot
 
 1. Learn it in one step: run `demoshot guide` (or `nix run github:gotoel/demoshot -- guide`).
-   It covers the scenes file, the main helpers, checking results and common failures.
-2. Find the project's setup: a `media` app in flake.nix (`nix run .#media`) and a scenes file
-   (often docs/demo/scenes.sh). If there is none, `demoshot init` writes a starter file and
+   It covers the demoscript format, the main helpers, checking results and common failures.
+2. Find the project's setup: a `media` app in flake.nix (`nix run .#media`) and a demoscript
+   (often docs/demo/scenes.sh). If there is none, `demoshot init` writes a starter demoscript and
    prints the flake snippet.
 3. Iterate with `--check` and only the scenes you need:
    `nix run .#media -- --check hero` or `demoshot --check FILE hero`.

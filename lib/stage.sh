@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside the hidden desktop: defines the helpers scenes use, then runs setup and the scenes.
-#   stage.sh --inside WORK SCENES_FILE scene...
+#   stage.sh --inside WORK DEMOSCRIPT scene...
 # Writes its log to WORK/logs/stage.log: "done" on the last line when every scene ran.
 set -uo pipefail
 shift # --inside

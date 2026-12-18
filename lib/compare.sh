@@ -59,6 +59,7 @@ done
 
 pretty() {
   local p=$1
+  # shellcheck disable=SC2088 # a path to show, not to use
   if [[ $p == "$PWD"/* ]]; then p=${p#"$PWD"/}; elif [[ $p == "$HOME"/* ]]; then p="~/${p#"$HOME"/}"; fi
   echo "$p"
 }

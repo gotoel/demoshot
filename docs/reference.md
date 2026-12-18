@@ -36,7 +36,7 @@ Other commands:
 | | |
 |---|---|
 | `demoshot guide` | a one-page guide, for people and coding agents |
-| `demoshot init [FILE]` | write a starter scenes file (default `docs/demo/scenes.sh`) and print a flake snippet |
+| `demoshot init [FILE]` | write a starter demoscript (default `docs/demo/scenes.sh`) and print a flake snippet |
 | `demoshot compare BEFORE AFTER [-o DIR]` | pair same-named recordings of two runs into labelled before/after GIFs (and MP4s, PNGs); `--side`, `--stack`, `--labels A,B`, `--width PX`; contact sheets in `~/.cache/demoshot/compare` |
 
 `~/.cache/demoshot/last` holds, for the last run: a contact sheet per recording (8 frames,

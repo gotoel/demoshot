@@ -2,7 +2,8 @@
 #   demoshot --check THIS_FILE     try it: contact sheets only, in ~/.cache/demoshot/last
 #   demoshot --out docs THIS_FILE  record; one line per file written
 #   demoshot guide                 how it all works
-# This file is bash. It runs in a fresh, empty home folder, from the folder it is in.
+# This file is a demoscript: bash plus demoshot's helpers. It runs in a fresh, empty home
+# folder, from the folder it is in.
 
 # ---- settings (all optional)
 screen=1280x720  # the desktop, in logical pixels; recordings are 2x sharper

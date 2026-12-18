@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# demoshot init [FILE]: writes a starter scenes file, then says what to do next.
+# demoshot init [FILE]: writes a starter demoscript, then says what to do next.
 set -euo pipefail
 case ${1:-} in -h | --help) echo "Usage: demoshot init [FILE]   (default: docs/demo/scenes.sh)" && exit ;; esac
 f=${1:-docs/demo/scenes.sh}

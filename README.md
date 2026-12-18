@@ -68,6 +68,32 @@ took 30 s; contact sheets and logs: ~/.cache/demoshot/last
 
 <img src="docs/signup.gif" width="800" alt="The scene's lines fly to a sign-up page as they run: name and email are typed, the camera moves in on the passwords while they are typed, then out as Create Account is pressed">
 
+## For coding agents
+
+demoshot works well for coding agents: it needs no screen, prints one line per file it writes,
+and leaves pictures to check the result with, so an agent can record, look and fix a demo with
+nobody watching.
+
+- **One page to learn it.** `demoshot guide` prints the demoscript format, the helpers used most,
+  how to check a take and what common failures mean. Agents that load skills can use
+  [skills/demoshot](skills/demoshot/SKILL.md).
+- **A starting point.** `demoshot init` writes a starter demoscript and prints the flake lines
+  that add a `media` app, so `nix run .#media` records a project's demos.
+- **Check without watching.** After every run, `~/.cache/demoshot/last` holds an 8-frame contact
+  sheet per recording, the screen at the moment a scene failed, and each app's log. `--check`
+  makes only the sheets.
+- **Before and after for pull requests.** Record the same scenes on the base branch and on the
+  change, then `demoshot compare` pairs them into labelled GIFs.
+
+```
+demoshot guide
+demoshot init                                  # docs/demo/scenes.sh
+demoshot --check docs/demo/scenes.sh hero      # then look at ~/.cache/demoshot/last/hero.sheet.jpg
+demoshot docs/demo/scenes.sh hero
+```
+
+Working on demoshot itself: see [AGENTS.md](AGENTS.md).
+
 ## Documentation
 
 Every setting and helper: [Reference](docs/reference.md).

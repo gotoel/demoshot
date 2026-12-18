@@ -15,7 +15,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
       - name: shellcheck
-        run: nix shell nixpkgs#shellcheck -c shellcheck -S warning bin/demoshot lib/*.sh
+        # lib/starter.sh is a template for users' projects, like the examples, so it is left out.
+        run: nix shell nixpkgs#shellcheck -c shellcheck -S warning bin/demoshot $(ls lib/*.sh | grep -v starter.sh)
       - name: Python
         run: python3 -m py_compile lib/*.py lib/fakes/*.py
       - name: Flake
