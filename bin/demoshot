@@ -9,7 +9,7 @@ set -euo pipefail
 
 DEMOSHOT_LIB=${DEMOSHOT_LIB:-$(cd "$(dirname "$(readlink -f "$0")")/../lib" && pwd)}
 export DEMOSHOT_LIB
-VERSION=0.1.0
+VERSION=0.1.1
 
 case ${1:-} in
   guide) exec cat "$DEMOSHOT_LIB/guide.md" ;;
