@@ -18,6 +18,8 @@
   #code { left: 50%; top: 50%; width: 760px; padding: 26px 30px 28px; transform: translate(-50%, -50%);
           font: 500 19px/1.62 "JetBrains Mono", monospace; white-space: pre; }
   #code .file { font: 600 14px Inter, sans-serif; color: var(--dim); margin-bottom: 12px; }
+  #code::before { content: "demoscript"; position: absolute; left: 2px; bottom: 100%; margin-bottom: 10px;
+                  font: 600 15px Inter, sans-serif; color: rgba(255,255,255,.78); }
   .ln { display: block; transition: color .25s, background .25s; border-radius: 6px; padding: 0 8px; margin: 0 -8px; }
   .ln.on { background: rgba(185,140,255,.16); }
   .ln.done { opacity: .55; }
@@ -87,7 +89,7 @@ const hl = l => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/^(\s*)([a-z_]+)/, '$1<span class="fn">$2</span>')
   .replace(/ (\d+)(?=\s|$)/g, ' <span class="n">$1</span>')
   .replace(/(&amp;&amp;)/g, '<span class="kw">$1</span>');
-code.innerHTML = '<div class="file">scenes.sh</div>' + lines.map((l, i) => `<span class="ln" id="l${i}">${hl(l)}</span>`).join('');
+code.innerHTML = `<div class="file">${window.SCENE || 'scenes'}.sh</div>` + lines.map((l, i) => `<span class="ln" id="l${i}">${hl(l)}</span>`).join('');
 const lineOf = i => $('#l' + (i + 2)); // mark i's line
 if (mode === 'hand' || mode === 'pullback') code.remove();
 else $('#clipbox').style.opacity = 0; // shown by the transition
